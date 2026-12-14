@@ -7,9 +7,9 @@ export const inputClass =
   'w-full rounded-2xl border border-slate-200 bg-white py-3 pl-11 pr-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-400 focus:bg-emerald-50/40 focus:ring-4 focus:ring-emerald-500/10'
 
 export function Field({ label, icon: Icon, action, children }) {
-  // The action (for example "Forgot password?") sits outside the label, so clicking the label still focuses the input.
+  // The action (for example "Forgot password?") sits below the input and outside the label, so clicking the label still focuses the input.
   return (
-    <div className="relative">
+    <div>
       <label className="block space-y-2">
         <span className="block text-sm font-semibold text-slate-800">{label}</span>
         <span className="relative block">
@@ -17,7 +17,7 @@ export function Field({ label, icon: Icon, action, children }) {
           {children}
         </span>
       </label>
-      {action ? <div className="absolute right-0 top-0">{action}</div> : null}
+      {action ? <div className="mt-2 flex justify-end">{action}</div> : null}
     </div>
   )
 }

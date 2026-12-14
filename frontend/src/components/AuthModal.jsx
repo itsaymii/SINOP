@@ -171,7 +171,7 @@ export function AuthModal({ mode, onAuthenticate, onClose, onSwitchMode, onChang
                       <button
                         type="button"
                         onClick={() => onChangeMode('forgot', email)}
-                        className="text-xs font-bold text-emerald-700 transition hover:text-emerald-800"
+                        className="text-sm font-semibold text-emerald-700 transition hover:text-emerald-800 hover:underline"
                       >
                         {t('auth.forgotLink')}
                       </button>
