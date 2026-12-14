@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from urllib.parse import urlparse
 from decimal import Decimal
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
@@ -242,11 +243,22 @@ class PasswordResetEmailThrottle(SimpleRateThrottle):
         return self.cache_format % {'scope': self.scope, 'ident': email}
 
 
+def password_reset_is_ready():
+    if not getattr(settings, 'PASSWORD_RESET_EMAIL_ENABLED', False):
+        return False
+    # On the live site, a link to localhost would lead nowhere, so treat a
+    # missing FRONTEND_URL the same as email not being set up.
+    frontend = urlparse(settings.FRONTEND_URL)
+    if not settings.DEBUG and frontend.hostname in (None, 'localhost', '127.0.0.1'):
+        return False
+    return True
+
+
 @api_view(['POST'])
 @permission_classes([AllowAny])
 @throttle_classes([PasswordResetThrottle, PasswordResetEmailThrottle])
 def password_reset_request(request):
-    if not getattr(settings, 'PASSWORD_RESET_EMAIL_ENABLED', False):
+    if not password_reset_is_ready():
         return Response(
             {
                 'code': 'email_not_configured',

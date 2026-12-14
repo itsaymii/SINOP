@@ -176,6 +176,7 @@ Sinop is designed as a static frontend on Vercel and a Django backend on Render.
    - `CORS_ALLOWED_ORIGINS=https://<your-frontend-domain>`
    - `DJANGO_ADMIN_EMAIL` - the email for the admin account
    - `DJANGO_ADMIN_PASSWORD` - a long, private password for the admin account (12 characters or more)
+   - For Forgot password emails: `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_HOST_USER`, `DJANGO_EMAIL_HOST_PASSWORD`, `DJANGO_DEFAULT_FROM_EMAIL`, and `FRONTEND_URL=https://<your-frontend-domain>`. Without all of these, the Forgot password form says email is not set up.
    - `DATABASE_URL` - a PostgreSQL address. Without it the backend uses SQLite, and Render deletes that file on every deploy, so all users and records are lost.
 
 ### Required files

@@ -444,6 +444,12 @@ class PasswordResetTests(APITestCase):
 		self.assertEqual(response.status_code, status.HTTP_200_OK)
 		self.assertEqual(len(mail.outbox), 0)
 
+	@override_settings(FRONTEND_URL='http://localhost:5173', DEBUG=False)
+	def test_request_refuses_localhost_links_on_live_site(self):
+		response = self.client.post('/api/auth/password-reset/', {'email': self.user.email}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+		self.assertEqual(len(mail.outbox), 0)
+
 	@override_settings(PASSWORD_RESET_EMAIL_ENABLED=False)
 	def test_request_says_when_email_is_not_set_up(self):
 		response = self.client.post('/api/auth/password-reset/', {'email': 'maria@example.com'}, format='json')
