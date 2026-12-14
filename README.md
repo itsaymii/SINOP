@@ -83,6 +83,12 @@ All finance resource endpoints are token-protected and scoped to the authenticat
 
 ### 1. Apply migrations
 
+Debug mode is off by default, and without debug mode the backend needs a real `DJANGO_SECRET_KEY`. On your own computer, turn debug mode on first:
+
+```powershell
+$env:DJANGO_DEBUG = "True"
+```
+
 ```powershell
 Set-Location backend
 & "c:/Users/Aimee/OneDrive/ドキュメント/Sinop/.venv/Scripts/python.exe" manage.py migrate
@@ -163,8 +169,9 @@ Sinop is designed as a static frontend on Vercel and a Django backend on Render.
    - Start command: `python manage.py migrate && python manage.py ensure_admin && gunicorn config.wsgi:application --workers 2 --bind 0.0.0.0:$PORT`
    - Environment: `Python 3.14`
 5. Set environment variables:
-   - `DJANGO_SECRET_KEY` - a secure secret key
-   - `DJANGO_DEBUG=False`
+   - `DJANGO_SECRET_KEY` - a long random secret key (required: the backend refuses to start without it when debug mode is off)
+   - Leave `DJANGO_DEBUG` unset or set it to `False`. Never set it to `True` on Render.
+   - `DJANGO_CSRF_TRUSTED_ORIGINS=https://<your-backend-domain>` (needed for the Django admin login form)
    - `DJANGO_ALLOWED_HOSTS=<your-backend-domain>`
    - `CORS_ALLOWED_ORIGINS=https://<your-frontend-domain>`
    - `DJANGO_ADMIN_EMAIL` - the email for the admin account
