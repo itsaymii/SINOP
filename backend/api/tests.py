@@ -1,7 +1,13 @@
 from django.contrib.auth.models import User
+from django.contrib.auth.tokens import default_token_generator
+from django.core import mail
+from django.core.cache import cache
 from django.core.management import call_command
 from django.test import override_settings
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from rest_framework import status
+from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
 from .models import Category, DashboardWidget, FinancialAccount, Transaction, UserProfile
@@ -264,3 +270,105 @@ class AdminAccountTests(APITestCase):
 		admin_user = User.objects.get(email='boss@example.com')
 		self.assertTrue(admin_user.is_staff)
 		self.assertTrue(admin_user.check_password('A-long-new-password-42'))
+
+
+@override_settings(
+	EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+	PASSWORD_RESET_EMAIL_ENABLED=True,
+	FRONTEND_URL='https://sinop.example',
+)
+class PasswordResetTests(APITestCase):
+	def setUp(self):
+		cache.clear()
+		self.user = User.objects.create_user(
+			username='maria@example.com',
+			email='maria@example.com',
+			password='OldSinopPass123!',
+		)
+
+	def test_request_sends_reset_link_to_existing_account(self):
+		response = self.client.post('/api/auth/password-reset/', {'email': 'Maria@Example.com'}, format='json')
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.assertEqual(len(mail.outbox), 1)
+		self.assertEqual(mail.outbox[0].to, ['maria@example.com'])
+		self.assertIn('https://sinop.example/reset-password?uid=', mail.outbox[0].body)
+
+	def test_request_gives_same_answer_for_unknown_email(self):
+		response = self.client.post('/api/auth/password-reset/', {'email': 'nobody@example.com'}, format='json')
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.assertEqual(len(mail.outbox), 0)
+
+	def test_request_skips_admin_accounts(self):
+		User.objects.create_user(username='boss@example.com', email='boss@example.com', password='x', is_staff=True)
+
+		response = self.client.post('/api/auth/password-reset/', {'email': 'boss@example.com'}, format='json')
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.assertEqual(len(mail.outbox), 0)
+
+	@override_settings(PASSWORD_RESET_EMAIL_ENABLED=False)
+	def test_request_says_when_email_is_not_set_up(self):
+		response = self.client.post('/api/auth/password-reset/', {'email': 'maria@example.com'}, format='json')
+
+		self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+		self.assertEqual(response.data['code'], 'email_not_configured')
+
+	def test_confirm_sets_new_password_and_signs_out(self):
+		Token.objects.create(user=self.user)
+		uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+		token = default_token_generator.make_token(self.user)
+
+		response = self.client.post(
+			'/api/auth/password-reset/confirm/',
+			{'uid': uid, 'token': token, 'new_password': 'NewSinopPass456!'},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.user.refresh_from_db()
+		self.assertTrue(self.user.check_password('NewSinopPass456!'))
+		self.assertFalse(Token.objects.filter(user=self.user).exists())
+
+	def test_confirm_link_works_only_once(self):
+		uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+		token = default_token_generator.make_token(self.user)
+		payload = {'uid': uid, 'token': token, 'new_password': 'NewSinopPass456!'}
+
+		self.client.post('/api/auth/password-reset/confirm/', payload, format='json')
+		response = self.client.post(
+			'/api/auth/password-reset/confirm/',
+			{**payload, 'new_password': 'AnotherPass789!'},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.user.refresh_from_db()
+		self.assertTrue(self.user.check_password('NewSinopPass456!'))
+
+	def test_confirm_rejects_bad_token(self):
+		uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+
+		response = self.client.post(
+			'/api/auth/password-reset/confirm/',
+			{'uid': uid, 'token': 'not-a-real-token', 'new_password': 'NewSinopPass456!'},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.user.refresh_from_db()
+		self.assertTrue(self.user.check_password('OldSinopPass123!'))
+
+	def test_confirm_rejects_weak_password(self):
+		uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+		token = default_token_generator.make_token(self.user)
+
+		response = self.client.post(
+			'/api/auth/password-reset/confirm/',
+			{'uid': uid, 'token': token, 'new_password': '12345'},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertIn('new_password', response.data)

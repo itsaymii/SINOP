@@ -12,7 +12,7 @@ const shellBackground = {
     'radial-gradient(circle at top left, rgba(16, 185, 129, 0.12), transparent 20%), radial-gradient(circle at 80% 5%, rgba(148, 163, 184, 0.12), transparent 22%), linear-gradient(180deg, #fbfdff 0%, #f4f8fb 48%, #edf3f7 100%)',
 }
 
-export function Shell({ children, isAuthenticated, currentUser, onLogout, authModalMode, onOpenAuthModal, onCloseAuthModal, onAuthenticate, onSwitchAuthMode, authModalSuccessMessage, authModalInitialEmail }) {
+export function Shell({ children, isAuthenticated, currentUser, onLogout, authModalMode, onOpenAuthModal, onCloseAuthModal, onAuthenticate, onSwitchAuthMode, onChangeAuthMode, authModalSuccessMessage, authModalInitialEmail }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false)
   const location = useLocation()
@@ -264,6 +264,7 @@ export function Shell({ children, isAuthenticated, currentUser, onLogout, authMo
             onAuthenticate={onAuthenticate}
             onClose={onCloseAuthModal}
             onSwitchMode={onSwitchAuthMode}
+            onChangeMode={onChangeAuthMode}
             successMessage={authModalSuccessMessage}
             initialEmail={authModalInitialEmail}
           />

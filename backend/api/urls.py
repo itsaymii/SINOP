@@ -18,6 +18,8 @@ from .views import (
     login,
     logout,
     me,
+    password_reset_confirm,
+    password_reset_request,
     register,
 )
 
@@ -39,6 +41,8 @@ urlpatterns = [
     path('auth/login/', login, name='login'),
     path('auth/me/', me, name='me'),
     path('auth/logout/', logout, name='logout'),
+    path('auth/password-reset/', password_reset_request, name='password-reset'),
+    path('auth/password-reset/confirm/', password_reset_confirm, name='password-reset-confirm'),
     path('settings/', UserSettingsView.as_view(), name='user-settings'),
     path('admin/dashboard/', AdminDashboardView.as_view(), name='admin-dashboard'),
     path('', include(router.urls)),

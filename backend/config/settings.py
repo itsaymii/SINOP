@@ -151,3 +151,32 @@ REST_FRAMEWORK = {
 ADMIN_EMAIL = os.environ.get('DJANGO_ADMIN_EMAIL', '').strip().lower()
 ADMIN_PASSWORD = os.environ.get('DJANGO_ADMIN_PASSWORD', '')
 ADMIN_FULL_NAME = os.environ.get('DJANGO_ADMIN_FULL_NAME', 'Sinop Admin')
+
+# Password reset by email.
+# Set DJANGO_EMAIL_HOST (and the user, password and port) to send real emails through SMTP.
+# For local testing, set DJANGO_EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
+# to print the reset email in the terminal instead. With neither set, the reset
+# endpoint answers that email is not set up, so no one waits for an email that never comes.
+EMAIL_HOST = os.environ.get('DJANGO_EMAIL_HOST', '').strip()
+EMAIL_PORT = int(os.environ.get('DJANGO_EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.environ.get('DJANGO_EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('DJANGO_EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = os.environ.get('DJANGO_EMAIL_USE_TLS', 'True') == 'True'
+DEFAULT_FROM_EMAIL = os.environ.get('DJANGO_DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'no-reply@sinop.local')
+
+_email_backend = os.environ.get('DJANGO_EMAIL_BACKEND', '').strip()
+if not _email_backend and EMAIL_HOST:
+    _email_backend = 'django.core.mail.backends.smtp.EmailBackend'
+if _email_backend:
+    EMAIL_BACKEND = _email_backend
+PASSWORD_RESET_EMAIL_ENABLED = bool(_email_backend)
+
+# Where the reset link in the email points. Use the address of the React site.
+FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:5173').rstrip('/')
+
+# Reset links stop working after one hour.
+PASSWORD_RESET_TIMEOUT = 60 * 60
+
+REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'] = {
+    'password_reset': '5/hour',
+}

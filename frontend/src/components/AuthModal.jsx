@@ -1,31 +1,26 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, LockKeyhole, Mail, ShieldCheck, Target, UserRound, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, MailCheck, Mail, ShieldCheck, Target, UserRound, X } from 'lucide-react'
 
 import logo from '../assets/logo.svg'
 import { useLanguage } from '../i18n/LanguageContext'
+import { requestPasswordReset } from '../lib/auth'
+import { Field, PasswordField, inputClass } from './FormFields'
 
-const inputClass =
-  'w-full rounded-2xl border border-slate-200 bg-white py-3 pl-11 pr-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-400 focus:bg-emerald-50/40 focus:ring-4 focus:ring-emerald-500/10'
-
-function Field({ label, icon: Icon, children }) {
-  return (
-    <label className="block space-y-2">
-      <span className="text-sm font-semibold text-slate-800">{label}</span>
-      <div className="relative">
-        <Icon className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-        {children}
-      </div>
-    </label>
-  )
+const headings = {
+  login: { eyebrow: 'auth.eyebrowLogin', title: 'auth.titleLogin', lead: 'auth.leadLogin' },
+  register: { eyebrow: 'auth.eyebrowRegister', title: 'auth.titleRegister', lead: 'auth.leadRegister' },
+  forgot: { eyebrow: 'auth.eyebrowForgot', title: 'auth.titleForgot', lead: 'auth.leadForgot' },
 }
 
-export function AuthModal({ mode, onAuthenticate, onClose, onSwitchMode, successMessage, initialEmail }) {
-  const { t } = useLanguage()
+export function AuthModal({ mode, onAuthenticate, onClose, onSwitchMode, onChangeMode, successMessage, initialEmail }) {
+  const { language, t } = useLanguage()
   const isLogin = mode === 'login'
+  const isForgot = mode === 'forgot'
+  const heading = headings[mode] || headings.login
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
+  const [resetSentTo, setResetSentTo] = useState('')
   const [monthlyBudgetGoal, setMonthlyBudgetGoal] = useState('')
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -51,7 +46,7 @@ export function AuthModal({ mode, onAuthenticate, onClose, onSwitchMode, success
     setFullName('')
     setEmail(initialEmail || '')
     setPassword('')
-    setShowPassword(false)
+    setResetSentTo('')
     setMonthlyBudgetGoal('')
     setError('')
     setIsSubmitting(false)
@@ -62,6 +57,24 @@ export function AuthModal({ mode, onAuthenticate, onClose, onSwitchMode, success
 
     setError('')
     setIsSubmitting(true)
+
+    if (isForgot) {
+      try {
+        await requestPasswordReset({ email, language })
+        setResetSentTo(email)
+      } catch (requestError) {
+        if (requestError.code === 'email_not_configured') {
+          setError(t('auth.forgotNotConfigured'))
+        } else if (requestError.status === 429) {
+          setError(t('auth.tooManyRequests'))
+        } else {
+          setError(requestError.message)
+        }
+      } finally {
+        setIsSubmitting(false)
+      }
+      return
+    }
 
     try {
       await onAuthenticate({
@@ -106,99 +119,127 @@ export function AuthModal({ mode, onAuthenticate, onClose, onSwitchMode, success
           </div>
 
           <div className="relative mt-5">
-            <p className="text-xs font-black uppercase tracking-[0.24em] text-emerald-700">
-              {isLogin ? t('auth.eyebrowLogin') : t('auth.eyebrowRegister')}
-            </p>
-            <h2 className="mt-2 text-3xl font-black tracking-tight text-slate-950">
-              {isLogin ? t('auth.titleLogin') : t('auth.titleRegister')}
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-slate-600">{isLogin ? t('auth.leadLogin') : t('auth.leadRegister')}</p>
+            <p className="text-xs font-black uppercase tracking-[0.24em] text-emerald-700">{t(heading.eyebrow)}</p>
+            <h2 className="mt-2 text-3xl font-black tracking-tight text-slate-950">{t(heading.title)}</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">{t(heading.lead)}</p>
           </div>
         </div>
 
         <div className="px-6 pb-6 pt-6 sm:px-7 sm:pb-7">
-          <div className="space-y-4">
-            {!isLogin && (
-              <Field label={t('auth.fullName')} icon={UserRound}>
+          {isForgot && resetSentTo ? (
+            <div className="rounded-[1.5rem] border border-emerald-100 bg-emerald-50/70 p-5 text-center">
+              <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white text-emerald-700 shadow-sm">
+                <MailCheck className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <p className="mt-4 text-sm leading-6 text-slate-700">{t('auth.forgotSent', { email: resetSentTo })}</p>
+            </div>
+          ) : (
+            <>
+            <div className="space-y-4">
+              {mode === 'register' && (
+                <Field label={t('auth.fullName')} icon={UserRound}>
+                  <input
+                    type="text"
+                    placeholder="Juan Dela Cruz"
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(event) => setFullName(event.target.value)}
+                    className={inputClass}
+                  />
+                </Field>
+              )}
+
+              <Field label={t('auth.email')} icon={Mail}>
                 <input
-                  type="text"
-                  placeholder="Juan Dela Cruz"
-                  autoComplete="name"
-                  value={fullName}
-                  onChange={(event) => setFullName(event.target.value)}
+                  type="email"
+                  placeholder="you@example.com"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
                   className={inputClass}
                 />
               </Field>
-            )}
 
-            <Field label={t('auth.email')} icon={Mail}>
-              <input
-                type="email"
-                placeholder="you@example.com"
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                className={inputClass}
-              />
-            </Field>
+              {isForgot ? null : (
+                <PasswordField
+                  label={t('auth.password')}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete={isLogin ? 'current-password' : 'new-password'}
+                  action={
+                    isLogin ? (
+                      <button
+                        type="button"
+                        onClick={() => onChangeMode('forgot', email)}
+                        className="text-xs font-bold text-emerald-700 transition hover:text-emerald-800"
+                      >
+                        {t('auth.forgotLink')}
+                      </button>
+                    ) : null
+                  }
+                />
+              )}
 
-            <Field label={t('auth.password')} icon={LockKeyhole}>
-              <input
-                type={showPassword ? 'text' : 'password'}
-                placeholder="........"
-                autoComplete={isLogin ? 'current-password' : 'new-password'}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                className={`${inputClass} pr-24`}
-              />
+              {mode === 'register' && (
+                <Field label={t('auth.monthlyBudget')} icon={Target}>
+                  <input
+                    type="text"
+                    placeholder="PHP 25,000"
+                    inputMode="decimal"
+                    value={monthlyBudgetGoal}
+                    onChange={(event) => setMonthlyBudgetGoal(event.target.value)}
+                    className={inputClass}
+                  />
+                </Field>
+              )}
+            </div>
+
+            {successMessage ? (
+              <p className="mt-4 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{successMessage}</p>
+            ) : null}
+            {error ? <p className="mt-4 rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-600">{error}</p> : null}
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[linear-gradient(135deg,#16a34a_0%,#0f766e_100%)] px-6 py-3.5 text-sm font-bold tracking-[0.01em] text-white shadow-[0_18px_40px_rgba(15,118,110,0.28)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_46px_rgba(15,118,110,0.34)] disabled:cursor-wait disabled:opacity-70 disabled:hover:translate-y-0"
+            >
+              {isSubmitting
+                ? t('auth.submitting')
+                : isForgot
+                  ? t('auth.submitForgot')
+                  : isLogin
+                    ? t('auth.submitLogin')
+                    : t('auth.submitRegister')}
+              {isSubmitting ? null : <ArrowRight className="h-4 w-4" aria-hidden="true" />}
+            </button>
+
+            <p className="mt-4 flex items-center justify-center gap-2 text-xs font-medium text-slate-500">
+              <ShieldCheck className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+              {t('auth.note')}
+            </p>
+            </>
+          )}
+
+          {isForgot ? (
+            <p className="mt-5 border-t border-slate-100 pt-5 text-center text-sm">
               <button
                 type="button"
-                onClick={() => setShowPassword((currentValue) => !currentValue)}
-                className="absolute inset-y-0 right-3 my-auto inline-flex h-9 items-center justify-center rounded-full px-3 text-xs font-bold uppercase tracking-[0.16em] text-emerald-700 transition hover:bg-emerald-50"
+                onClick={() => onChangeMode('login', email)}
+                className="inline-flex items-center gap-2 font-bold text-emerald-700 hover:text-emerald-800"
               >
-                {showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                {t('auth.backToLogin')}
               </button>
-            </Field>
-
-            {!isLogin && (
-              <Field label={t('auth.monthlyBudget')} icon={Target}>
-                <input
-                  type="text"
-                  placeholder="PHP 25,000"
-                  inputMode="decimal"
-                  value={monthlyBudgetGoal}
-                  onChange={(event) => setMonthlyBudgetGoal(event.target.value)}
-                  className={inputClass}
-                />
-              </Field>
-            )}
-          </div>
-
-          {successMessage ? (
-            <p className="mt-4 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{successMessage}</p>
-          ) : null}
-          {error ? <p className="mt-4 rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-600">{error}</p> : null}
-
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[linear-gradient(135deg,#16a34a_0%,#0f766e_100%)] px-6 py-3.5 text-sm font-bold tracking-[0.01em] text-white shadow-[0_18px_40px_rgba(15,118,110,0.28)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_46px_rgba(15,118,110,0.34)] disabled:cursor-wait disabled:opacity-70 disabled:hover:translate-y-0"
-          >
-            {isSubmitting ? t('auth.submitting') : isLogin ? t('auth.submitLogin') : t('auth.submitRegister')}
-            {isSubmitting ? null : <ArrowRight className="h-4 w-4" aria-hidden="true" />}
-          </button>
-
-          <p className="mt-4 flex items-center justify-center gap-2 text-xs font-medium text-slate-500">
-            <ShieldCheck className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-            {t('auth.note')}
-          </p>
-
-          <p className="mt-5 border-t border-slate-100 pt-5 text-center text-sm text-slate-500">
-            {isLogin ? t('auth.needAccount') : t('auth.alreadyRegistered')}{' '}
-            <button type="button" onClick={onSwitchMode} className="font-bold text-emerald-700 hover:text-emerald-800">
-              {isLogin ? t('auth.registerHere') : t('auth.loginHere')}
-            </button>
-          </p>
+            </p>
+          ) : (
+            <p className="mt-5 border-t border-slate-100 pt-5 text-center text-sm text-slate-500">
+              {isLogin ? t('auth.needAccount') : t('auth.alreadyRegistered')}{' '}
+              <button type="button" onClick={onSwitchMode} className="font-bold text-emerald-700 hover:text-emerald-800">
+                {isLogin ? t('auth.registerHere') : t('auth.loginHere')}
+              </button>
+            </p>
+          )}
         </div>
       </form>
     </div>

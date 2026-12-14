@@ -1,14 +1,20 @@
 from datetime import date, timedelta
 from decimal import Decimal
+from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth.tokens import default_token_generator
+from django.core.mail import send_mail
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from django.db.models import DecimalField, Q, Sum, Value
 from django.db.models.functions import Coalesce, TruncMonth
 from rest_framework import permissions, status, viewsets
 from rest_framework.authentication import TokenAuthentication
 from rest_framework.authtoken.models import Token
-from rest_framework.decorators import action, api_view, authentication_classes, permission_classes
+from rest_framework.decorators import action, api_view, authentication_classes, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
 from .models import (
@@ -33,6 +39,8 @@ from .serializers import (
     IncomeSourceSerializer,
     LoginSerializer,
     NotificationSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
     ProfileUpdateSerializer,
     RecurringTransactionSerializer,
     RegisterSerializer,
@@ -128,6 +136,92 @@ def me(request):
 def logout(request):
     Token.objects.filter(user=request.user).delete()
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+PASSWORD_RESET_EMAIL = {
+    'tl': {
+        'subject': 'I-reset ang password mo sa Sinop',
+        'body': (
+            'Hi,\n\n'
+            'May humiling na i-reset ang password ng Sinop account na ito. '
+            'Buksan ang link na ito para gumawa ng bagong password:\n\n{link}\n\n'
+            'Gumagana lang ang link sa loob ng isang oras. '
+            'Kung hindi ikaw ang humiling, huwag pansinin ang email na ito at hindi magbabago ang password mo.\n\n'
+            'Sinop'
+        ),
+    },
+    'en': {
+        'subject': 'Reset your Sinop password',
+        'body': (
+            'Hi,\n\n'
+            'Someone asked to reset the password for this Sinop account. '
+            'Open this link to choose a new password:\n\n{link}\n\n'
+            'The link works for one hour. '
+            'If you did not ask for this, you can ignore this email and your password will stay the same.\n\n'
+            'Sinop'
+        ),
+    },
+}
+
+
+class PasswordResetThrottle(SimpleRateThrottle):
+    """Limits reset requests per IP address, so the form cannot be used to flood someone's inbox."""
+
+    scope = 'password_reset'
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([PasswordResetThrottle])
+def password_reset_request(request):
+    if not getattr(settings, 'PASSWORD_RESET_EMAIL_ENABLED', False):
+        return Response(
+            {
+                'code': 'email_not_configured',
+                'detail': 'Password reset by email is not set up yet. Please contact the Sinop admin.',
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    serializer = PasswordResetRequestSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    email = serializer.validated_data['email']
+    language = serializer.validated_data.get('language') or 'tl'
+
+    # Admin accounts are reset with `python manage.py ensure_admin`, not by email.
+    user = User.objects.filter(email__iexact=email, is_active=True, is_staff=False).first()
+
+    if user is not None and user.has_usable_password():
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+        link = f"{settings.FRONTEND_URL}/reset-password?uid={uid}&token={token}"
+        message = PASSWORD_RESET_EMAIL.get(language, PASSWORD_RESET_EMAIL['tl'])
+        send_mail(
+            message['subject'],
+            message['body'].format(link=link),
+            settings.DEFAULT_FROM_EMAIL,
+            [user.email],
+        )
+
+    # The answer is the same whether or not the email has an account, so the
+    # form cannot be used to find out who uses Sinop.
+    return Response({'message': 'If an account uses this email, a reset link is on its way.'})
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([PasswordResetThrottle])
+def password_reset_confirm(request):
+    serializer = PasswordResetConfirmSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    user = serializer.save()
+
+    # Sign the account out everywhere, so an old session cannot keep using it.
+    Token.objects.filter(user=user).delete()
+    return Response({'message': 'Your password has been changed. Please log in with your new password.'})
 
 
 class FinancialAccountViewSet(UserOwnedModelViewSet):

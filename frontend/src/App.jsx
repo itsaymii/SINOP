@@ -8,6 +8,7 @@ import { AboutPage } from './pages/AboutPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { HomePage } from './pages/HomePage'
 import { InsightsPage } from './pages/InsightsPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { TransactionsPage } from './pages/TransactionsPage'
 import { AdminDashboardPage } from './pages/AdminDashboardPage'
@@ -65,7 +66,7 @@ function App() {
   const isAuthenticated = Boolean(authToken)
 
   const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search])
-  const authModalMode = ['login', 'register'].includes(searchParams.get('auth'))
+  const authModalMode = ['login', 'register', 'forgot'].includes(searchParams.get('auth'))
     ? searchParams.get('auth')
     : null
   const redirectTo = searchParams.get('redirect') || '/dashboard'
@@ -120,7 +121,7 @@ function App() {
 
   useEffect(() => {
     function handleOpenAuth(event) {
-      openAuthModal(event.detail === 'login' ? 'login' : 'register')
+      openAuthModal(['login', 'forgot'].includes(event.detail) ? event.detail : 'register')
     }
 
     window.addEventListener('sinop:open-auth', handleOpenAuth)
@@ -165,7 +166,11 @@ function App() {
       return
     }
 
-    openAuthModal(authModalMode === 'login' ? 'register' : 'login', redirectTo)
+    openAuthModal(authModalMode === 'login' ? 'register' : 'login', redirectTo, { registered: '', email: '' })
+  }
+
+  function changeAuthMode(mode, email = '') {
+    openAuthModal(mode, redirectTo, { registered: '', email })
   }
 
   async function handleAuthenticate({ mode, email, fullName, password, monthlyBudgetGoal }) {
@@ -259,6 +264,7 @@ function App() {
       onCloseAuthModal={closeAuthModal}
       onAuthenticate={handleAuthenticate}
       onSwitchAuthMode={switchAuthMode}
+      onChangeAuthMode={changeAuthMode}
       authModalSuccessMessage={registeredNotice}
       authModalInitialEmail={authInitialEmail}
     >
@@ -297,6 +303,7 @@ function App() {
           }
         />
         <Route path="/about" element={<AboutPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/login" element={<Navigate to="/?auth=login" replace />} />
         <Route path="/register" element={<Navigate to="/?auth=register" replace />} />
       </Routes>

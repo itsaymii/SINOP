@@ -193,8 +193,8 @@ const tl = {
   'auth.fullName': 'Buong pangalan',
   'auth.email': 'Email',
   'auth.password': 'Password',
-  'auth.showPassword': 'Ipakita',
-  'auth.hidePassword': 'Itago',
+  'auth.showPassword': 'Ipakita ang password',
+  'auth.hidePassword': 'Itago ang password',
   'auth.monthlyBudget': 'Buwanang budget goal',
   'auth.submitting': 'Sandali lang...',
   'auth.submitLogin': 'Mag-log in',
@@ -207,6 +207,32 @@ const tl = {
   'auth.registeredNotice':
     'Nagawa na ang account mo. Mag-log in gamit ang email at password mo para mabuksan ang dashboard.',
   'auth.profileLoginRequired': 'Kailangan mong mag-log in para ma-update ang profile mo.',
+  'auth.forgotLink': 'Nakalimutan ang password?',
+  'auth.eyebrowForgot': 'Nakalimutan ang password',
+  'auth.titleForgot': 'I-reset ang password mo.',
+  'auth.leadForgot': 'Ilagay ang email ng account mo at padadalhan ka namin ng link para gumawa ng bagong password.',
+  'auth.submitForgot': 'Ipadala ang reset link',
+  'auth.forgotSent':
+    'Kung may Sinop account ang {email}, may reset link nang papunta roon. Tingnan ang inbox at spam folder mo. Gumagana ang link sa loob ng isang oras.',
+  'auth.forgotNotConfigured':
+    'Hindi pa naka-set up ang pagpapadala ng email para sa password reset. Makipag-ugnayan muna sa admin ng Sinop.',
+  'auth.tooManyRequests': 'Masyadong maraming subok. Subukan ulit mamaya.',
+  'auth.backToLogin': 'Bumalik sa pag-log in',
+
+  // Reset password page
+  'reset.eyebrow': 'Bagong password',
+  'reset.title': 'Gumawa ng bagong password.',
+  'reset.lead': 'Gumamit ng hindi bababa sa 8 character na mahirap hulaan.',
+  'reset.newPassword': 'Bagong password',
+  'reset.confirmPassword': 'Ulitin ang bagong password',
+  'reset.mismatch': 'Hindi magkapareho ang dalawang password.',
+  'reset.submit': 'I-save ang bagong password',
+  'reset.successTitle': 'Napalitan na ang password mo.',
+  'reset.successLead': 'Mag-log in na gamit ang bagong password. Na-log out na rin ang account mo sa ibang device.',
+  'reset.login': 'Mag-log in',
+  'reset.invalidTitle': 'Hindi na gumagana ang link na ito.',
+  'reset.invalidLead': 'Baka luma na o nagamit na ang link. Humingi ng bago para ma-reset ang password mo.',
+  'reset.requestNew': 'Humingi ng bagong link',
 }
 
 const en = {
@@ -382,8 +408,8 @@ const en = {
   'auth.fullName': 'Full name',
   'auth.email': 'Email',
   'auth.password': 'Password',
-  'auth.showPassword': 'Show',
-  'auth.hidePassword': 'Hide',
+  'auth.showPassword': 'Show password',
+  'auth.hidePassword': 'Hide password',
   'auth.monthlyBudget': 'Monthly budget goal',
   'auth.submitting': 'Please wait...',
   'auth.submitLogin': 'Log in to continue',
@@ -395,6 +421,30 @@ const en = {
   'auth.note': 'Sinop never asks for your bank or e-wallet password.',
   'auth.registeredNotice': 'Account created successfully. Log in with your credentials to open your dashboard.',
   'auth.profileLoginRequired': 'You must be logged in to update your profile.',
+  'auth.forgotLink': 'Forgot password?',
+  'auth.eyebrowForgot': 'Forgot password',
+  'auth.titleForgot': 'Reset your password.',
+  'auth.leadForgot': 'Enter your account email and we will send you a link to choose a new password.',
+  'auth.submitForgot': 'Send reset link',
+  'auth.forgotSent':
+    'If {email} has a Sinop account, a reset link is on its way. Check your inbox and spam folder. The link works for one hour.',
+  'auth.forgotNotConfigured': 'Password reset by email is not set up yet. Please contact the Sinop admin.',
+  'auth.tooManyRequests': 'Too many tries. Please try again later.',
+  'auth.backToLogin': 'Back to log in',
+
+  'reset.eyebrow': 'New password',
+  'reset.title': 'Choose a new password.',
+  'reset.lead': 'Use at least 8 characters that are hard to guess.',
+  'reset.newPassword': 'New password',
+  'reset.confirmPassword': 'Repeat new password',
+  'reset.mismatch': 'The two passwords do not match.',
+  'reset.submit': 'Save new password',
+  'reset.successTitle': 'Your password has been changed.',
+  'reset.successLead': 'Log in with your new password. Your account was also logged out on other devices.',
+  'reset.login': 'Log in',
+  'reset.invalidTitle': 'This link no longer works.',
+  'reset.invalidLead': 'The link may be old or already used. Ask for a new one to reset your password.',
+  'reset.requestNew': 'Ask for a new link',
 }
 
 export const translations = {
