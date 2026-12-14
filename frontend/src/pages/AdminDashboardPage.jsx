@@ -31,9 +31,12 @@ import {
   Download,
   Send,
   Plus,
+  KeyRound,
 } from 'lucide-react'
-import { fetchAdminDashboardSummary, broadcastNotification, createAdminCategory, updateAdminCategory, deleteAdminCategory, updateFeedbackStatus } from '../lib/finance'
+import { fetchAdminDashboardSummary, broadcastNotification, createAdminCategory, updateAdminCategory, deleteAdminCategory, updateFeedbackStatus, changeOwnAdminPassword } from '../lib/finance'
 import { registerAccount, updateProfile } from '../lib/auth'
+import { AdminAccountsSection, OwnPasswordForm } from '../components/AdminAccountsSection'
+import { useLanguage } from '../i18n/LanguageContext'
 
 function formatCurrency(value) {
   const amount = Number(value || 0)
@@ -64,6 +67,7 @@ const menuItems = [
 ]
 
 export function AdminDashboardPage({ authToken, currentUser, onLogout }) {
+  const { t } = useLanguage()
   const [dashboard, setDashboard] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -108,9 +112,19 @@ export function AdminDashboardPage({ authToken, currentUser, onLogout }) {
   const logs = Array.isArray(dashboard?.logs) ? dashboard.logs : []
   const notifications = Array.isArray(dashboard?.notifications) ? dashboard.notifications : []
 
+  // Only the superuser sees the page for adding admins and resetting their passwords.
+  const visibleMenuItems = useMemo(() => {
+    if (!currentUser?.is_superuser) {
+      return menuItems
+    }
+    const items = [...menuItems]
+    items.splice(items.length - 1, 0, { key: 'adminAccounts', label: t('app.adminAccounts.menu'), icon: KeyRound })
+    return items
+  }, [currentUser?.is_superuser, t])
+
   const activePage = useMemo(() => {
-    return menuItems.find((item) => item.key === activeSection) || menuItems[0]
-  }, [activeSection])
+    return visibleMenuItems.find((item) => item.key === activeSection) || visibleMenuItems[0]
+  }, [activeSection, visibleMenuItems])
 
   if (!currentUser?.is_staff) {
     return <AccessDenied />
@@ -128,6 +142,7 @@ export function AdminDashboardPage({ authToken, currentUser, onLogout }) {
     <div className="min-h-screen bg-slate-100 text-slate-950">
       <div className="flex min-h-screen">
         <Sidebar
+          items={visibleMenuItems}
           activeSection={activeSection}
           setActiveSection={setActiveSection}
           mobileSidebarOpen={mobileSidebarOpen}
@@ -172,10 +187,14 @@ export function AdminDashboardPage({ authToken, currentUser, onLogout }) {
                 onRefresh={refreshDashboard}
               />
             )}
+            {activeSection === 'adminAccounts' && currentUser?.is_superuser && (
+              <AdminAccountsSection authToken={authToken} currentUser={currentUser} />
+            )}
             {activeSection === 'settings' && (
               <SettingsSection
                 currentUser={currentUser}
                 authToken={authToken}
+                onLogout={onLogout}
               />
             )}
           </main>
@@ -185,7 +204,7 @@ export function AdminDashboardPage({ authToken, currentUser, onLogout }) {
   )
 }
 
-function Sidebar({ activeSection, setActiveSection, mobileSidebarOpen, setMobileSidebarOpen }) {
+function Sidebar({ items, activeSection, setActiveSection, mobileSidebarOpen, setMobileSidebarOpen }) {
   return (
     <>
       <div
@@ -221,7 +240,7 @@ function Sidebar({ activeSection, setActiveSection, mobileSidebarOpen, setMobile
           </div>
 
           <nav className="space-y-1.5">
-            {menuItems.map((item) => {
+            {items.map((item) => {
               const Icon = item.icon
               const isActive = activeSection === item.key
 
@@ -1381,7 +1400,8 @@ function NotificationsSection({ notifications = [], authToken, onRefresh }) {
   )
 }
 
-function SettingsSection({ currentUser, authToken }) {
+function SettingsSection({ currentUser, authToken, onLogout }) {
+  const { t } = useLanguage()
   const [fullName, setFullName] = useState(currentUser?.full_name || '')
   const [status, setStatus] = useState(null)
   const [isSaving, setIsSaving] = useState(false)
@@ -1430,9 +1450,11 @@ function SettingsSection({ currentUser, authToken }) {
         </SettingsCard>
 
         <SettingsCard title="Security" icon={Lock}>
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 text-sm text-slate-500">
-            Password changes are managed via your account profile. Use the standard app settings page for password updates.
-          </div>
+          <OwnPasswordForm
+            onChange={(currentPassword, newPassword) => changeOwnAdminPassword(authToken, currentPassword, newPassword)}
+            onDone={onLogout}
+          />
+          <p className="text-xs text-slate-500">{t('app.adminAccounts.ownHint')}</p>
         </SettingsCard>
       </div>
 

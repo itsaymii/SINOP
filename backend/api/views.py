@@ -56,10 +56,14 @@ from .serializers import (
     TransactionSerializer,
     UserSerializer,
     UserSettingsSerializer,
+    AdminAccountCreateSerializer,
+    AdminAccountSerializer,
+    AdminSetPasswordSerializer,
+    OwnPasswordChangeSerializer,
     reverse_transaction_effect,
 )
 from .automation import next_date, process_due_items
-from .services import bootstrap_user_data, ensure_settings
+from .services import bootstrap_user_data, create_admin_user, ensure_settings
 
 User = get_user_model()
 
@@ -561,3 +565,83 @@ def admin_broadcast_notification(request):
     )
     log_security_event(request, f'Notification sent to {recipients.count()} users', user=request.user)
     return Response({'sent_to': recipients.count()}, status=status.HTTP_201_CREATED)
+
+
+class IsSuperUser(permissions.BasePermission):
+    """Only the main admin (a superuser) may manage admin accounts."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_active and user.is_staff and user.is_superuser)
+
+
+def sign_out_everywhere(user):
+    # Deleting the login token signs the account out of every browser.
+    Token.objects.filter(user=user).delete()
+
+
+class AdminAccountViewSet(viewsets.GenericViewSet):
+    """Lets a superuser list, add, reset and turn off admin accounts.
+
+    Admins cannot use the emailed password reset, so this is how a forgotten
+    admin password is fixed. Accounts are turned off instead of deleted, so
+    their security log history stays.
+    """
+
+    authentication_classes = [ExpiringTokenAuthentication]
+    permission_classes = [IsSuperUser]
+    serializer_class = AdminAccountSerializer
+
+    def get_queryset(self):
+        return User.objects.filter(is_staff=True).select_related('profile').order_by('-is_superuser', 'email')
+
+    def list(self, request):
+        return Response(AdminAccountSerializer(self.get_queryset(), many=True).data)
+
+    def create(self, request):
+        serializer = AdminAccountCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        user = create_admin_user(data['email'], data['password'], data['full_name'])
+        log_security_event(request, f'Admin account created: {user.email}', user=request.user)
+        return Response(AdminAccountSerializer(user).data, status=status.HTTP_201_CREATED)
+
+    def partial_update(self, request, pk=None):
+        target = self.get_object()
+        if 'is_active' not in request.data or not isinstance(request.data.get('is_active'), bool):
+            raise ValidationError({'is_active': 'Send true or false.'})
+        is_active = request.data['is_active']
+        if target == request.user and not is_active:
+            raise ValidationError({'is_active': 'You cannot turn off your own account.'})
+        target.is_active = is_active
+        target.save(update_fields=['is_active'])
+        if not is_active:
+            sign_out_everywhere(target)
+        action_word = 'turned on' if is_active else 'turned off'
+        log_security_event(request, f'Admin account {action_word}: {target.email}', user=request.user)
+        return Response(AdminAccountSerializer(target).data)
+
+    @action(detail=True, methods=['post'], url_path='set-password')
+    def set_password(self, request, pk=None):
+        target = self.get_object()
+        serializer = AdminSetPasswordSerializer(data=request.data, context={'target_user': target})
+        serializer.is_valid(raise_exception=True)
+        target.set_password(serializer.validated_data['password'])
+        target.save(update_fields=['password'])
+        sign_out_everywhere(target)
+        log_security_event(request, f'Admin password reset: {target.email}', user=request.user)
+        return Response({'message': 'Password changed. That admin must sign in again with the new password.'})
+
+
+@api_view(['POST'])
+@authentication_classes([ExpiringTokenAuthentication])
+@permission_classes([IsAdminUser])
+def admin_change_own_password(request):
+    """Lets any admin change their own password with their current one."""
+    serializer = OwnPasswordChangeSerializer(data=request.data, context={'request': request})
+    serializer.is_valid(raise_exception=True)
+    request.user.set_password(serializer.validated_data['new_password'])
+    request.user.save(update_fields=['password'])
+    sign_out_everywhere(request.user)
+    log_security_event(request, 'Admin changed own password', user=request.user)
+    return Response({'message': 'Password changed. Please sign in again.'})

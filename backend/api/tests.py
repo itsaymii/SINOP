@@ -463,7 +463,16 @@ class AdminAccountTests(APITestCase):
 
 		admin_user = User.objects.get(email='boss@example.com')
 		self.assertTrue(admin_user.is_staff)
+		self.assertTrue(admin_user.is_superuser)
 		self.assertTrue(admin_user.check_password('A-long-new-password-42'))
+
+	@override_settings(ADMIN_EMAIL='boss@example.com', ADMIN_PASSWORD='A-long-new-password-42')
+	def test_ensure_admin_turns_a_deactivated_main_admin_back_on(self):
+		User.objects.create_user(username='boss@example.com', email='boss@example.com', password='old-password-1', is_staff=True, is_active=False)
+
+		call_command('ensure_admin', verbosity=0)
+
+		self.assertTrue(User.objects.get(email='boss@example.com').is_active)
 
 
 @override_settings(
@@ -767,3 +776,109 @@ class DeployReadinessTests(APITestCase):
 	def test_health_check_answers(self):
 		response = self.client.get('/api/health/')
 		self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+
+class AdminAccountManagementTests(APITestCase):
+	def setUp(self):
+		cache.clear()
+		self.owner = User.objects.create_user(username='owner@example.com', email='owner@example.com', password='SinopSecurePass123!', is_staff=True, is_superuser=True)
+		self.helper = User.objects.create_user(username='helper@example.com', email='helper@example.com', password='SinopSecurePass123!', is_staff=True)
+		self.member = User.objects.create_user(username='member@example.com', email='member@example.com', password='SinopSecurePass123!')
+		self.owner_token = Token.objects.create(user=self.owner)
+		self.helper_token = Token.objects.create(user=self.helper)
+		self.member_token = Token.objects.create(user=self.member)
+
+	def tearDown(self):
+		cache.clear()
+
+	def sign_in(self, token):
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
+
+	def test_superuser_lists_only_admin_accounts(self):
+		self.sign_in(self.owner_token)
+		response = self.client.get('/api/admin/accounts/')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		emails = [row['email'] for row in response.data]
+		self.assertEqual(emails, ['owner@example.com', 'helper@example.com'])
+
+	def test_only_superuser_can_manage_admin_accounts(self):
+		for token in (self.helper_token, self.member_token):
+			self.sign_in(token)
+			self.assertEqual(self.client.get('/api/admin/accounts/').status_code, status.HTTP_403_FORBIDDEN)
+			response = self.client.post('/api/admin/accounts/', {'email': 'new@example.com', 'full_name': 'New', 'password': 'Another-strong-pass-77'}, format='json')
+			self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+			response = self.client.post(f'/api/admin/accounts/{self.owner.id}/set-password/', {'password': 'Another-strong-pass-77'}, format='json')
+			self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+		self.assertFalse(User.objects.filter(email='new@example.com').exists())
+		self.assertTrue(User.objects.get(pk=self.owner.pk).check_password('SinopSecurePass123!'))
+
+	def test_superuser_creates_admin_who_can_sign_in(self):
+		self.sign_in(self.owner_token)
+		response = self.client.post('/api/admin/accounts/', {'email': 'New.Admin@Example.com', 'full_name': 'New Admin', 'password': 'Another-strong-pass-77'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+		created = User.objects.get(email='new.admin@example.com')
+		self.assertTrue(created.is_staff)
+		self.assertFalse(created.is_superuser)
+		self.assertTrue(SecurityLog.objects.filter(title__contains='Admin account created').exists())
+
+		self.client.credentials()
+		login = self.client.post('/api/auth/login/', {'email': 'new.admin@example.com', 'password': 'Another-strong-pass-77'}, format='json')
+		self.assertEqual(login.status_code, status.HTTP_200_OK)
+		self.assertTrue(login.data['user']['is_staff'])
+
+	def test_create_rejects_weak_password_and_taken_email(self):
+		self.sign_in(self.owner_token)
+		weak = self.client.post('/api/admin/accounts/', {'email': 'x@example.com', 'full_name': 'X', 'password': '12345678'}, format='json')
+		self.assertEqual(weak.status_code, status.HTTP_400_BAD_REQUEST)
+		taken = self.client.post('/api/admin/accounts/', {'email': 'member@example.com', 'full_name': 'X', 'password': 'Another-strong-pass-77'}, format='json')
+		self.assertEqual(taken.status_code, status.HTTP_400_BAD_REQUEST)
+
+	def test_superuser_resets_forgotten_admin_password_and_signs_them_out(self):
+		self.sign_in(self.owner_token)
+		response = self.client.post(f'/api/admin/accounts/{self.helper.id}/set-password/', {'password': 'Brand-new-pass-2026'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.helper.refresh_from_db()
+		self.assertTrue(self.helper.check_password('Brand-new-pass-2026'))
+		self.assertFalse(Token.objects.filter(user=self.helper).exists())
+		self.assertTrue(SecurityLog.objects.filter(title='Admin password reset: helper@example.com').exists())
+
+	def test_reset_only_reaches_admin_accounts(self):
+		self.sign_in(self.owner_token)
+		response = self.client.post(f'/api/admin/accounts/{self.member.id}/set-password/', {'password': 'Brand-new-pass-2026'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+	def test_superuser_turns_admin_off_and_on_but_not_self(self):
+		self.sign_in(self.owner_token)
+		off = self.client.patch(f'/api/admin/accounts/{self.helper.id}/', {'is_active': False}, format='json')
+		self.assertEqual(off.status_code, status.HTTP_200_OK)
+		self.helper.refresh_from_db()
+		self.assertFalse(self.helper.is_active)
+		self.assertFalse(Token.objects.filter(user=self.helper).exists())
+
+		on = self.client.patch(f'/api/admin/accounts/{self.helper.id}/', {'is_active': True}, format='json')
+		self.assertEqual(on.status_code, status.HTTP_200_OK)
+
+		self_off = self.client.patch(f'/api/admin/accounts/{self.owner.id}/', {'is_active': False}, format='json')
+		self.assertEqual(self_off.status_code, status.HTTP_400_BAD_REQUEST)
+		self.owner.refresh_from_db()
+		self.assertTrue(self.owner.is_active)
+
+	def test_admin_changes_own_password_with_current_one(self):
+		self.sign_in(self.helper_token)
+		wrong = self.client.post('/api/admin/me/password/', {'current_password': 'nope', 'new_password': 'Brand-new-pass-2026'}, format='json')
+		self.assertEqual(wrong.status_code, status.HTTP_400_BAD_REQUEST)
+		right = self.client.post('/api/admin/me/password/', {'current_password': 'SinopSecurePass123!', 'new_password': 'Brand-new-pass-2026'}, format='json')
+		self.assertEqual(right.status_code, status.HTTP_200_OK)
+		self.helper.refresh_from_db()
+		self.assertTrue(self.helper.check_password('Brand-new-pass-2026'))
+
+	def test_regular_user_cannot_use_admin_password_change(self):
+		self.sign_in(self.member_token)
+		response = self.client.post('/api/admin/me/password/', {'current_password': 'SinopSecurePass123!', 'new_password': 'Brand-new-pass-2026'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+	def test_me_reports_superuser(self):
+		self.sign_in(self.owner_token)
+		response = self.client.get('/api/auth/me/')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.assertTrue(response.data['user']['is_superuser'])

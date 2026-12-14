@@ -12,11 +12,35 @@ from .models import (
 User = get_user_model()
 
 
+def create_admin_user(email, password, full_name='', is_superuser=False):
+    """Creates an admin (staff) account with the same starting data as any user."""
+    user = User.objects.create_user(
+        username=email,
+        email=email,
+        password=password,
+        is_staff=True,
+        is_superuser=is_superuser,
+    )
+    profile = ensure_profile(user, full_name or 'Sinop Admin')
+    profile.monthly_budget_goal = None
+    profile.save(update_fields=['monthly_budget_goal', 'updated_at'])
+    ensure_settings(user)
+    for order, (key, title) in enumerate(DEFAULT_WIDGETS, start=1):
+        DashboardWidget.objects.get_or_create(
+            user=user,
+            key=key,
+            defaults={'title': title, 'display_order': order, 'is_visible': True},
+        )
+    return user
+
+
 def ensure_admin_account(email=None, password=None, full_name=None):
-    """Create or promote the admin account from settings or the given values.
+    """Create or promote the main admin account from settings or the given values.
 
     Called only from the `ensure_admin` management command, never from a request.
-    Returns None when no admin email or password is configured.
+    This account is a superuser, so it can add admins and reset their passwords
+    from the admin dashboard. Returns None when no admin email or password is
+    configured.
     """
     admin_email = (email or getattr(settings, 'ADMIN_EMAIL', '') or '').strip().lower()
     admin_password = password or getattr(settings, 'ADMIN_PASSWORD', '')
@@ -27,28 +51,16 @@ def ensure_admin_account(email=None, password=None, full_name=None):
 
     user = User.objects.filter(email__iexact=admin_email).first()
     if user is None:
-        user = User.objects.create_user(
-            username=admin_email,
-            email=admin_email,
-            password=admin_password,
-            is_staff=True,
-        )
-        profile = ensure_profile(user, admin_full_name)
-        profile.monthly_budget_goal = None
-        profile.save(update_fields=['monthly_budget_goal', 'updated_at'])
-        ensure_settings(user)
-        for order, (key, title) in enumerate(DEFAULT_WIDGETS, start=1):
-            DashboardWidget.objects.get_or_create(
-                user=user,
-                key=key,
-                defaults={'title': title, 'display_order': order, 'is_visible': True},
-            )
-    else:
-        # Always set the password from the environment, so running the command
-        # again replaces an old or leaked password.
-        user.set_password(admin_password)
-        user.is_staff = True
-        user.save(update_fields=['password', 'is_staff'])
+        return create_admin_user(admin_email, admin_password, admin_full_name, is_superuser=True)
+
+    # Always set the password from the environment, so running the command
+    # again replaces an old, forgotten or leaked password. It also turns the
+    # account back on if it was deactivated.
+    user.set_password(admin_password)
+    user.is_staff = True
+    user.is_superuser = True
+    user.is_active = True
+    user.save(update_fields=['password', 'is_staff', 'is_superuser', 'is_active'])
     return user
 
 DEFAULT_WIDGETS = [

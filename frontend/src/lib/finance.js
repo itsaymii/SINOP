@@ -244,3 +244,27 @@ export async function submitFeedback(payload, token) {
 
   return parseResponse(response)
 }
+
+// --- ADMIN ACCOUNTS (superuser only) ---
+export function fetchAdminAccounts(token) {
+  return request(token, '/admin/accounts/')
+}
+
+export function createAdminAccount(token, payload) {
+  return request(token, '/admin/accounts/', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export function setAdminAccountActive(token, id, isActive) {
+  return request(token, `/admin/accounts/${id}/`, { method: 'PATCH', body: JSON.stringify({ is_active: isActive }) })
+}
+
+export function resetAdminPassword(token, id, password) {
+  return request(token, `/admin/accounts/${id}/set-password/`, { method: 'POST', body: JSON.stringify({ password }) })
+}
+
+export function changeOwnAdminPassword(token, currentPassword, newPassword) {
+  return request(token, '/admin/me/password/', {
+    method: 'POST',
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  })
+}

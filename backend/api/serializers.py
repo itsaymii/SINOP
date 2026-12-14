@@ -147,13 +147,14 @@ class UserScopedRelationsMixin:
 
 class UserSerializer(serializers.ModelSerializer):
     is_staff = serializers.BooleanField()
+    is_superuser = serializers.BooleanField(read_only=True)
     full_name = serializers.SerializerMethodField()
     monthly_budget_goal = serializers.SerializerMethodField()
     settings = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'email', 'full_name', 'monthly_budget_goal', 'settings', 'is_staff', 'date_joined']
+        fields = ['id', 'email', 'full_name', 'monthly_budget_goal', 'settings', 'is_staff', 'is_superuser', 'date_joined']
 
     def get_full_name(self, user):
         profile = get_user_profile(user)
@@ -662,3 +663,62 @@ class SecurityLogSerializer(serializers.ModelSerializer):
         
     def get_time(self, obj):
         return obj.created_at.strftime('%b %d, %Y %I:%M %p')
+
+
+def check_new_password(password, user=None):
+    try:
+        validate_password(password, user=user)
+    except DjangoValidationError as error:
+        raise serializers.ValidationError(list(error.messages)) from error
+    return password
+
+
+class AdminAccountSerializer(serializers.ModelSerializer):
+    """An admin account as the superuser sees it in the admin dashboard."""
+
+    full_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = ['id', 'email', 'full_name', 'is_active', 'is_superuser', 'last_login', 'date_joined']
+        read_only_fields = ['id', 'email', 'full_name', 'is_superuser', 'last_login', 'date_joined']
+
+    def get_full_name(self, user):
+        profile = get_user_profile(user)
+        return profile.full_name if profile else ''
+
+
+class AdminAccountCreateSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    full_name = serializers.CharField(max_length=150)
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_email(self, value):
+        email = value.strip().lower()
+        if User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email)).exists():
+            raise serializers.ValidationError('An account with this email already exists.')
+        return email
+
+    def validate(self, attrs):
+        check_new_password(attrs['password'], User(email=attrs['email'], username=attrs['email']))
+        return attrs
+
+
+class AdminSetPasswordSerializer(serializers.Serializer):
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_password(self, value):
+        return check_new_password(value, self.context.get('target_user'))
+
+
+class OwnPasswordChangeSerializer(serializers.Serializer):
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_current_password(self, value):
+        if not self.context['request'].user.check_password(value):
+            raise serializers.ValidationError('Your current password is not correct.')
+        return value
+
+    def validate_new_password(self, value):
+        return check_new_password(value, self.context['request'].user)

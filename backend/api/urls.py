@@ -2,6 +2,8 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from .views import (
+    AdminAccountViewSet,
+    admin_change_own_password,
     AdminDefaultCategoryViewSet,
     AdminFeedbackViewSet,
     admin_broadcast_notification,
@@ -37,6 +39,7 @@ router.register('goals', SavingsGoalViewSet, basename='goal')
 router.register('notifications', NotificationViewSet, basename='notification')
 router.register('recurring-transactions', RecurringTransactionViewSet, basename='recurring-transaction')
 router.register('dashboard-widgets', DashboardWidgetViewSet, basename='dashboard-widget')
+router.register('admin/accounts', AdminAccountViewSet, basename='admin-account')
 router.register('admin/categories', AdminDefaultCategoryViewSet, basename='admin-category')
 router.register('admin/feedback', AdminFeedbackViewSet, basename='admin-feedback')
 
@@ -50,6 +53,7 @@ urlpatterns = [
     path('auth/password-reset/confirm/', password_reset_confirm, name='password-reset-confirm'),
     path('settings/', UserSettingsView.as_view(), name='user-settings'),
     path('admin/notifications/broadcast/', admin_broadcast_notification, name='admin-broadcast'),
+    path('admin/me/password/', admin_change_own_password, name='admin-own-password'),
     path('feedback/', submit_feedback, name='feedback'),
     path('', include(router.urls)),
 ]
