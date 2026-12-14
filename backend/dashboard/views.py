@@ -77,6 +77,17 @@ class DashboardSummaryView(APIView):
             total=Coalesce(Sum('amount'), Decimal('0.00'))
         )['total']
         monthly_savings = monthly_income - monthly_expenses
+        previous_start = (month_start - timedelta(days=1)).replace(day=1)
+        previous_transactions = transactions.filter(transaction_date__gte=previous_start, transaction_date__lt=month_start)
+        previous_income = previous_transactions.filter(transaction_type='income').aggregate(
+            total=Coalesce(Sum('amount'), Decimal('0.00'))
+        )['total']
+        previous_expenses = previous_transactions.filter(transaction_type='expense').aggregate(
+            total=Coalesce(Sum('amount'), Decimal('0.00'))
+        )['total']
+        profile = getattr(user, 'profile', None)
+        assets_total = sum((account.balance for account in accounts if account.account_type not in {'credit', 'loan'}), Decimal('0.00'))
+        liabilities_total = sum((account.balance for account in accounts if account.account_type in {'credit', 'loan'}), Decimal('0.00'))
 
         category_breakdown = (
             monthly_transactions.filter(transaction_type='expense', category__isnull=False)
@@ -123,6 +134,13 @@ class DashboardSummaryView(APIView):
                     'monthly_income': str(monthly_income),
                     'monthly_expenses': str(monthly_expenses),
                     'monthly_savings': str(monthly_savings),
+                    'previous_income': str(previous_income),
+                    'previous_expenses': str(previous_expenses),
+                    'assets_total': str(assets_total),
+                    'liabilities_total': str(liabilities_total),
+                    'monthly_budget_goal': str(profile.monthly_budget_goal) if profile and profile.monthly_budget_goal is not None else None,
+                    'month': month_start.strftime('%Y-%m'),
+                    'transaction_count': monthly_transactions.count(),
                 },
                 'recent_transactions': TransactionSerializer(transactions[:8], many=True).data,
                 'transactions': TransactionSerializer(transactions[:50], many=True).data,
@@ -146,6 +164,7 @@ class DashboardSummaryView(APIView):
                     'spending_over_time': [
                         {
                             'month': item['month'].strftime('%b %Y') if item['month'] else '',
+                            'month_key': item['month'].strftime('%Y-%m') if item['month'] else '',
                             'total': str(item['total']),
                         }
                         for item in spending_trend

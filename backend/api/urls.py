@@ -2,6 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from .admin_analytics import AdminAnalyticsView
+from .insights import InsightsView
 from .admin_api import (
     AdminBroadcastHistoryView,
     AdminSecurityLogListView,
@@ -59,6 +60,7 @@ urlpatterns = [
     path('auth/password-reset/', password_reset_request, name='password-reset'),
     path('auth/password-reset/confirm/', password_reset_confirm, name='password-reset-confirm'),
     path('settings/', UserSettingsView.as_view(), name='user-settings'),
+    path('insights/', InsightsView.as_view(), name='insights'),
     path('admin/notifications/broadcast/', admin_broadcast_notification, name='admin-broadcast'),
     path('admin/notifications/history/', AdminBroadcastHistoryView.as_view(), name='admin-broadcast-history'),
     path('admin/analytics/', AdminAnalyticsView.as_view(), name='admin-analytics'),

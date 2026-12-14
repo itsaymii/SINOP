@@ -1121,3 +1121,142 @@ class AdminAccountManagementTests(APITestCase):
 		response = self.client.get('/api/auth/me/')
 		self.assertEqual(response.status_code, status.HTTP_200_OK)
 		self.assertTrue(response.data['user']['is_superuser'])
+
+
+class UserPagesApiTests(APITestCase):
+	"""Insights, transaction filters and totals, goal contributions and bill payments for one user."""
+
+	def setUp(self):
+		from datetime import date
+		self.today = date.today()
+		self.user = User.objects.create_user(username='lia@example.com', email='lia@example.com', password='SinopSecurePass123!')
+		UserProfile.objects.create(user=self.user, full_name='Lia Reyes', monthly_budget_goal='20000.00')
+		self.other = User.objects.create_user(username='ben@example.com', email='ben@example.com', password='SinopSecurePass123!')
+		self.wallet = FinancialAccount.objects.create(user=self.user, name='GCash', account_type='wallet', balance='10000.00')
+		self.bank = FinancialAccount.objects.create(user=self.user, name='Bank', account_type='savings', balance='5000.00')
+		self.food = Category.objects.create(user=self.user, name='Food', category_type='expense', color='#16a34a')
+		self.salary = Category.objects.create(user=self.user, name='Salary', category_type='income')
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=self.user).key}')
+
+	def add(self, transaction_type, amount, category=None, account=None, notes='', when=None, transfer_account=None):
+		payload = {
+			'transaction_type': transaction_type,
+			'amount': amount,
+			'account': (account or self.wallet).id,
+			'category': category.id if category else None,
+			'transfer_account': transfer_account.id if transfer_account else None,
+			'transaction_date': (when or self.today).isoformat(),
+			'notes': notes,
+		}
+		response = self.client.post('/api/transactions/', payload, format='json')
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+		return response.data
+
+	def test_category_must_match_transaction_type(self):
+		response = self.client.post(
+			'/api/transactions/',
+			{'transaction_type': 'expense', 'amount': '100', 'account': self.wallet.id, 'category': self.salary.id, 'transaction_date': self.today.isoformat()},
+			format='json',
+		)
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertIn('category', response.data)
+
+	def test_amount_must_be_positive(self):
+		response = self.client.post(
+			'/api/transactions/',
+			{'transaction_type': 'expense', 'amount': '-50', 'account': self.wallet.id, 'category': self.food.id, 'transaction_date': self.today.isoformat()},
+			format='json',
+		)
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+	def test_account_filter_search_and_summary(self):
+		self.add('expense', '250', self.food, notes='Lunch')
+		self.add('income', '1000', self.salary, account=self.bank)
+		self.add('transfer', '300', transfer_account=self.bank)
+
+		bank_rows = self.client.get(f'/api/transactions/?account={self.bank.id}').data
+		self.assertEqual(len(bank_rows), 2)
+
+		by_account_name = self.client.get('/api/transactions/?search=gcash').data
+		self.assertEqual(len(by_account_name), 2)
+
+		summary = self.client.get('/api/transactions/summary/').data
+		self.assertEqual(summary['income'], '1000.00')
+		self.assertEqual(summary['expense'], '250.00')
+		self.assertEqual(summary['net'], '750.00')
+		self.assertEqual(summary['count'], 3)
+		self.assertEqual(summary['transfers'], 1)
+
+		expense_only = self.client.get('/api/transactions/summary/?type=expense').data
+		self.assertEqual(expense_only['count'], 1)
+
+		bad = self.client.get('/api/transactions/?account=abc')
+		self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+
+	def test_insights_month_figures(self):
+		self.add('expense', '400', self.food)
+		self.add('income', '2000', self.salary)
+		previous = (self.today.replace(day=1) - timedelta(days=1)).replace(day=15)
+		self.add('expense', '200', self.food, when=previous)
+		Budget.objects.create(user=self.user, category=self.food, month=self.today.replace(day=1), amount='1000.00')
+
+		Transaction.objects.create(user=self.other, account=FinancialAccount.objects.create(user=self.other, name='X', account_type='wallet'), amount='999', transaction_type='expense', transaction_date=self.today)
+
+		response = self.client.get('/api/insights/?months=3')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		data = response.data
+		self.assertEqual(data['month'], self.today.strftime('%Y-%m'))
+		self.assertEqual(data['summary']['expense'], '400.00')
+		self.assertEqual(data['summary']['income'], '2000.00')
+		self.assertEqual(data['summary']['savings_rate'], 80.0)
+		self.assertEqual(data['summary']['expense_change'], 100.0)
+		self.assertEqual(len(data['series']), 3)
+		self.assertEqual(data['series'][-1]['month'], self.today.strftime('%Y-%m'))
+		self.assertEqual(data['expense_categories'][0]['name'], 'Food')
+		self.assertEqual(data['expense_categories'][0]['budget'], '1000.00')
+		self.assertEqual(data['expense_categories'][0]['previous'], '200.00')
+		self.assertEqual(len(data['daily']), data['summary']['days_in_month'])
+		self.assertEqual(data['top_expenses'][0]['amount'], '400.00')
+
+	def test_insights_rejects_bad_query(self):
+		self.assertEqual(self.client.get('/api/insights/?month=12-2026').status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertEqual(self.client.get('/api/insights/?months=99').status_code, status.HTTP_400_BAD_REQUEST)
+
+	def test_dashboard_has_month_comparison_and_totals(self):
+		self.add('expense', '400', self.food)
+		data = self.client.get('/api/dashboard/').data
+		self.assertEqual(data['summary']['assets_total'], '14600.00')
+		self.assertEqual(data['summary']['monthly_budget_goal'], '20000.00')
+		self.assertIn('previous_expenses', data['summary'])
+		self.assertEqual(data['summary']['transaction_count'], 1)
+
+	def test_goal_contribution(self):
+		goal = SavingsGoal.objects.create(user=self.user, name='Laptop', target_amount='50000', current_amount='1000')
+		added = self.client.post(f'/api/goals/{goal.id}/contribute/', {'amount': '1500'}, format='json')
+		self.assertEqual(added.status_code, status.HTTP_200_OK)
+		self.assertEqual(added.data['current_amount'], '2500.00')
+		too_much = self.client.post(f'/api/goals/{goal.id}/contribute/', {'amount': '-9000'}, format='json')
+		self.assertEqual(too_much.status_code, status.HTTP_400_BAD_REQUEST)
+		other_goal = SavingsGoal.objects.create(user=self.other, name='Theirs', target_amount='100')
+		self.assertEqual(self.client.post(f'/api/goals/{other_goal.id}/contribute/', {'amount': '5'}, format='json').status_code, status.HTTP_404_NOT_FOUND)
+
+	def test_bill_paid_can_record_expense(self):
+		bill = BillReminder.objects.create(user=self.user, title='Internet', amount='1500', due_date=self.today, account=self.wallet, category=self.food)
+		response = self.client.post(f'/api/bills/{bill.id}/mark_paid/', {'record_transaction': True}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.wallet.refresh_from_db()
+		self.assertEqual(str(self.wallet.balance), '8500.00')
+		self.assertTrue(Transaction.objects.filter(user=self.user, notes='Internet', amount='1500').exists())
+
+		no_account = BillReminder.objects.create(user=self.user, title='Water', amount='300', due_date=self.today)
+		refused = self.client.post(f'/api/bills/{no_account.id}/mark_paid/', {'record_transaction': True}, format='json')
+		self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST)
+
+	def test_budget_rules(self):
+		month = self.today.replace(day=1).isoformat()
+		first = self.client.post('/api/budgets/', {'category': self.food.id, 'month': month, 'amount': '3000'}, format='json')
+		self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+		duplicate = self.client.post('/api/budgets/', {'category': self.food.id, 'month': month, 'amount': '2000'}, format='json')
+		self.assertEqual(duplicate.status_code, status.HTTP_400_BAD_REQUEST)
+		income_budget = self.client.post('/api/budgets/', {'category': self.salary.id, 'month': month, 'amount': '2000'}, format='json')
+		self.assertEqual(income_budget.status_code, status.HTTP_400_BAD_REQUEST)

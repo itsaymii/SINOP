@@ -40,6 +40,7 @@ from .serializers import (
     BillReminderSerializer,
     FeedbackCreateSerializer,
     FeedbackSerializer,
+    GoalContributionSerializer,
     BudgetSerializer,
     CategorySerializer,
     DashboardWidgetSerializer,
@@ -60,8 +61,10 @@ from .serializers import (
     AdminAccountSerializer,
     AdminSetPasswordSerializer,
     OwnPasswordChangeSerializer,
+    apply_transaction_effect,
     reverse_transaction_effect,
 )
+from .insights import money as money_text, totals as transaction_totals
 from .admin_api import AdminPagination, BroadcastHistorySerializer, send_broadcast
 from .automation import next_date, process_due_items
 from .services import bootstrap_user_data, create_admin_user, ensure_settings
@@ -394,6 +397,7 @@ class TransactionViewSet(UserOwnedModelViewSet):
         queryset = super().get_queryset()
         transaction_type = self.request.query_params.get('type')
         category = self.request.query_params.get('category')
+        account = self.request.query_params.get('account')
         start_date = self.request.query_params.get('start_date')
         end_date = self.request.query_params.get('end_date')
         search = self.request.query_params.get('search')
@@ -407,17 +411,43 @@ class TransactionViewSet(UserOwnedModelViewSet):
             if not category.isdigit():
                 raise ValidationError({'category': 'Category must be a number.'})
             queryset = queryset.filter(category_id=int(category))
+        if account:
+            if not account.isdigit():
+                raise ValidationError({'account': 'Account must be a number.'})
+            # A transfer belongs to both of its accounts.
+            queryset = queryset.filter(Q(account_id=int(account)) | Q(transfer_account_id=int(account)))
         if start_date:
             queryset = queryset.filter(transaction_date__gte=parse_query_date(start_date, 'start_date'))
         if end_date:
             queryset = queryset.filter(transaction_date__lte=parse_query_date(end_date, 'end_date'))
         if search:
-            queryset = queryset.filter(Q(notes__icontains=search) | Q(category__name__icontains=search))
+            search = search.strip()[:100]
+            queryset = queryset.filter(
+                Q(notes__icontains=search)
+                | Q(category__name__icontains=search)
+                | Q(account__name__icontains=search)
+                | Q(transfer_account__name__icontains=search)
+            )
 
         allowed_sorts = {'transaction_date', '-transaction_date', 'amount', '-amount', 'created_at', '-created_at'}
         if sort in allowed_sorts:
-            queryset = queryset.order_by(sort)
+            queryset = queryset.order_by(sort, '-created_at')
         return queryset
+
+    @action(detail=False, methods=['get'])
+    def summary(self, request):
+        """Totals for the same filters the list uses, so the page can show them above the list."""
+        income, expense, count = transaction_totals(self.get_queryset())
+        transfers = self.get_queryset().filter(transaction_type='transfer').count()
+        return Response(
+            {
+                'income': money_text(income),
+                'expense': money_text(expense),
+                'net': money_text(income - expense),
+                'count': count,
+                'transfers': transfers,
+            }
+        )
 
 class BudgetViewSet(UserOwnedModelViewSet):
     queryset = Budget.objects.select_related('category').all()
@@ -442,15 +472,49 @@ class BillReminderViewSet(UserOwnedModelViewSet):
     def mark_paid(self, request, pk=None):
         """Marks this period's bill as paid and moves it to the next due date."""
         bill = self.get_object()
+        recorded = None
+        if str(request.data.get('record_transaction', '')).lower() in ('1', 'true', 'yes'):
+            # Also write the payment down as an expense, so the account balance follows.
+            if bill.account is None or not bill.account.is_active:
+                raise ValidationError({'record_transaction': 'Pick an account for this bill first.'})
+            category = bill.category if bill.category and bill.category.category_type == 'expense' else None
+            with db_transaction.atomic():
+                recorded = Transaction.objects.create(
+                    user=request.user,
+                    account=bill.account,
+                    category=category,
+                    amount=bill.amount,
+                    transaction_type='expense',
+                    transaction_date=date.today(),
+                    notes=bill.title[:255],
+                )
+                apply_transaction_effect(recorded)
         bill.due_date = next_date(bill.due_date, bill.frequency)
         bill.is_paid = False
         bill.save(update_fields=['due_date', 'is_paid', 'updated_at'])
-        return Response(BillReminderSerializer(bill, context=self.get_serializer_context()).data)
+        data = BillReminderSerializer(bill, context=self.get_serializer_context()).data
+        if recorded is not None:
+            data['recorded_transaction'] = recorded.id
+        return Response(data)
 
 
 class SavingsGoalViewSet(UserOwnedModelViewSet):
     queryset = SavingsGoal.objects.all()
     serializer_class = SavingsGoalSerializer
+
+    @action(detail=True, methods=['post'])
+    def contribute(self, request, pk=None):
+        """Adds money to a goal, or takes it out with a negative amount. Never below zero."""
+        goal = self.get_object()
+        serializer = GoalContributionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        amount = serializer.validated_data['amount']
+        new_amount = goal.current_amount + amount
+        if new_amount < 0:
+            raise ValidationError({'amount': 'You cannot take out more than the goal has saved.'})
+        goal.current_amount = new_amount
+        goal.save(update_fields=['current_amount', 'updated_at'])
+        return Response(SavingsGoalSerializer(goal, context={'request': request}).data)
 
 
 class NotificationViewSet(UserOwnedModelViewSet):

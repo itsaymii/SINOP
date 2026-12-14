@@ -400,6 +400,14 @@ class TransactionSerializer(UserScopedRelationsMixin, serializers.ModelSerialize
         if category and getattr(category, 'user_id', None) not in (None, user.id if user else None):
             raise serializers.ValidationError({'category': 'You can only use your own category.'})
 
+        if attrs.get('amount') is not None and attrs['amount'] <= 0:
+            raise serializers.ValidationError({'amount': 'Enter an amount greater than zero.'})
+
+        # An expense needs an expense category and income an income category, so totals stay right.
+        category_changed = 'category' in attrs or 'transaction_type' in attrs
+        if category and category_changed and transaction_type in ('income', 'expense') and category.category_type != transaction_type:
+            raise serializers.ValidationError({'category': 'Pick a category of the same type as the transaction.'})
+
         if transaction_type == 'transfer':
             if not transfer_account:
                 raise serializers.ValidationError({'transfer_account': 'Select a destination account for transfers.'})
@@ -457,6 +465,25 @@ class BudgetSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
     def validate_month(self, value):
         # A budget covers a whole month, so it is always stored on the 1st.
         return value.replace(day=1)
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        category = attrs.get('category', getattr(self.instance, 'category', None))
+        month = attrs.get('month', getattr(self.instance, 'month', None))
+        amount = attrs.get('amount')
+        if amount is not None and amount <= 0:
+            raise serializers.ValidationError({'amount': 'Enter an amount greater than zero.'})
+        if category is not None and category.category_type != 'expense':
+            raise serializers.ValidationError({'category': 'Budgets are for expense categories.'})
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if user is not None and category is not None and month is not None:
+            duplicates = Budget.objects.filter(user=user, category=category, month=month)
+            if self.instance is not None:
+                duplicates = duplicates.exclude(pk=self.instance.pk)
+            if duplicates.exists():
+                raise serializers.ValidationError({'category': 'This category already has a budget for that month.'})
+        return attrs
 
     def get_spent(self, budget):
         month_start = budget.month.replace(day=1)
@@ -518,6 +545,15 @@ class BillReminderSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
             'updated_at',
         ]
         read_only_fields = ['created_at', 'updated_at']
+
+
+class GoalContributionSerializer(serializers.Serializer):
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2)
+
+    def validate_amount(self, value):
+        if value == 0:
+            raise serializers.ValidationError('Enter an amount other than zero.')
+        return value
 
 
 class SavingsGoalSerializer(serializers.ModelSerializer):
