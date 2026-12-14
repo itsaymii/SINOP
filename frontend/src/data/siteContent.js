@@ -29,19 +29,3 @@ export const heroMetrics = [
   { value: '3 taps', label: 'to record an expense' },
   { value: '1 place', label: 'for goals, spending, and insights' },
 ]
-
-export const homeFeatureCards = [
-  {
-    title: 'Visual Progress',
-    description: 'See your spending habits at a glance with clear, easy-to-read charts.',
-  },
-  {
-    title: 'Intelligent Categorization',
-    description: 'Every expense is placed into the right category so tracking stays fast and organized.',
-  },
-  {
-    title: 'Bill Reminders',
-    description: 'Avoid late fees with reminders that arrive before each bill is due.',
-  },
-]
-
