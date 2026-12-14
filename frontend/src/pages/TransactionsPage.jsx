@@ -8,15 +8,10 @@ import {
   fetchTransactions,
   updateTransaction,
 } from '../lib/finance'
+import { useLanguage } from '../i18n/LanguageContext'
+import { useCurrency } from '../lib/currency'
+import { formatMoney } from '../lib/money'
 
-function formatCurrency(value) {
-  const amount = Number(value || 0)
-  return new Intl.NumberFormat('en-PH', {
-    style: 'currency',
-    currency: 'PHP',
-    maximumFractionDigits: 0,
-  }).format(amount)
-}
 
 const emptyForm = {
   amount: '',
@@ -42,7 +37,16 @@ function SelectChevron() {
   )
 }
 
+function translateTransactionType(t, transactionType) {
+  const key = `app.transactionType.${transactionType}`
+  const label = t(key)
+  return label === key ? transactionType : label
+}
+
 export function TransactionsPage({ authToken }) {
+  const { t } = useLanguage()
+  const currency = useCurrency()
+  const formatCurrency = (value) => formatMoney(value, currency, { maximumFractionDigits: 0 })
   const [transactions, setTransactions] = useState([])
   const [categories, setCategories] = useState([])
   const [accounts, setAccounts] = useState([])
@@ -75,7 +79,7 @@ export function TransactionsPage({ authToken }) {
 
       setTransactions(transactionData)
       setCategories(categoryData)
-      setAccounts(accountData)
+      setAccounts(accountData.filter((account) => account.is_active !== false))
 
       if (!form.account && accountData[0]) {
         setForm((current) => ({ ...current, account: String(accountData[0].id) }))
@@ -175,6 +179,10 @@ export function TransactionsPage({ authToken }) {
   }
 
   async function handleDelete(id) {
+    if (!window.confirm(t('app.transactions.confirmDelete'))) {
+      return
+    }
+
     setError('')
 
     try {
@@ -190,16 +198,16 @@ export function TransactionsPage({ authToken }) {
       <div className="rounded-[2.25rem] border border-cyan-100/80 bg-[radial-gradient(circle_at_top_left,rgba(34,211,238,0.16),transparent_28%),linear-gradient(135deg,rgba(255,255,255,0.98)_0%,rgba(240,249,255,0.9)_52%,rgba(248,250,252,0.96)_100%)] p-6 shadow-[0_22px_60px_rgba(14,116,144,0.08)] sm:p-8">
         <div>
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.28em] text-cyan-700">Transactions</p>
-            <h1 className="mt-4 max-w-2xl text-4xl font-black tracking-tight text-slate-950 sm:text-5xl">Keep every entry clean and quick.</h1>
-            <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-600 sm:text-base">Add income, expenses, or transfers manually and review them with faster filters.</p>
+            <p className="text-xs font-black uppercase tracking-[0.28em] text-cyan-700">{t('app.common.transactions')}</p>
+            <h1 className="mt-4 max-w-2xl text-4xl font-black tracking-tight text-slate-950 sm:text-5xl">{t('app.transactions.title')}</h1>
+            <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-600 sm:text-base">{t('app.transactions.subtitle')}</p>
           </div>
         </div>
       </div>
 
       {!hasAccounts ? (
         <p className="rounded-3xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-800">
-          Add at least one account in Settings before creating transactions.
+          {t('app.transactions.needAccount')}
         </p>
       ) : null}
 
@@ -207,21 +215,21 @@ export function TransactionsPage({ authToken }) {
         <form onSubmit={handleSubmit} className={surfaceClass}>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-xs uppercase tracking-[0.24em] text-slate-500">{editingId ? 'Edit transaction' : 'Add transaction'}</p>
-              <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950">{editingId ? 'Refine the selected entry' : 'Create a fresh record'}</h2>
+              <p className="text-xs uppercase tracking-[0.24em] text-slate-500">{editingId ? t('app.transactions.editTransaction') : t('app.transactions.addTransaction')}</p>
+              <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950">{editingId ? t('app.transactions.editTitle') : t('app.transactions.addTitle')}</h2>
             </div>
             <div className="inline-flex items-center gap-2 self-start rounded-full border border-cyan-100 bg-cyan-50 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.2em] text-cyan-700">
-              Manual entry
+              {t('app.transactions.manualEntry')}
             </div>
           </div>
           <div className="mt-6 grid gap-5">
             <label className="block space-y-2">
-              <span className="text-sm font-semibold text-slate-800">Amount</span>
+              <span className="text-sm font-semibold text-slate-800">{t('app.transactions.amount')}</span>
               <input
                 type="text"
                 value={form.amount}
                 onChange={(event) => updateForm('amount', event.target.value)}
-                placeholder="PHP 1,250"
+                placeholder="1,250"
                 disabled={!hasAccounts}
                 className={inputClass}
               />
@@ -229,7 +237,7 @@ export function TransactionsPage({ authToken }) {
 
             <div className="grid gap-5 sm:grid-cols-2">
               <label className="block space-y-2">
-                <span className="text-sm font-semibold text-slate-800">Type</span>
+                <span className="text-sm font-semibold text-slate-800">{t('app.common.type')}</span>
                 <div className="relative">
                   <select
                     value={form.transaction_type}
@@ -237,16 +245,16 @@ export function TransactionsPage({ authToken }) {
                     disabled={!hasAccounts}
                     className={selectClass}
                   >
-                    <option value="expense">Expense</option>
-                    <option value="income">Income</option>
-                    <option value="transfer">Transfer</option>
+                    <option value="expense">{t('app.transactionType.expense')}</option>
+                    <option value="income">{t('app.transactionType.income')}</option>
+                    <option value="transfer">{t('app.transactionType.transfer')}</option>
                   </select>
                   <SelectChevron />
                 </div>
               </label>
 
               <label className="block space-y-2">
-                <span className="text-sm font-semibold text-slate-800">Date</span>
+                <span className="text-sm font-semibold text-slate-800">{t('app.transactions.date')}</span>
                 <input
                   type="date"
                   value={form.transaction_date}
@@ -259,7 +267,7 @@ export function TransactionsPage({ authToken }) {
 
             <div className="grid gap-5 sm:grid-cols-2">
               <label className="block space-y-2">
-                <span className="text-sm font-semibold text-slate-800">Category</span>
+                <span className="text-sm font-semibold text-slate-800">{t('app.common.category')}</span>
                 <div className="relative">
                   <select
                     value={form.category}
@@ -267,7 +275,7 @@ export function TransactionsPage({ authToken }) {
                     disabled={!hasAccounts || form.transaction_type === 'transfer'}
                     className={selectClass}
                   >
-                    <option value="">{form.transaction_type === 'transfer' ? 'Category not needed for transfer' : 'Select category'}</option>
+                    <option value="">{form.transaction_type === 'transfer' ? t('app.transactions.categoryNotNeeded') : t('app.transactions.selectCategory')}</option>
                     {filteredCategories.map((category) => (
                       <option key={category.id} value={category.id}>
                         {category.name}
@@ -279,7 +287,7 @@ export function TransactionsPage({ authToken }) {
               </label>
 
               <label className="block space-y-2">
-                <span className="text-sm font-semibold text-slate-800">{form.transaction_type === 'transfer' ? 'From account' : 'Account'}</span>
+                <span className="text-sm font-semibold text-slate-800">{form.transaction_type === 'transfer' ? t('app.transactions.fromAccount') : t('app.transactions.account')}</span>
                 <div className="relative">
                   <select
                     value={form.account}
@@ -300,7 +308,7 @@ export function TransactionsPage({ authToken }) {
 
             {form.transaction_type === 'transfer' ? (
               <label className="block space-y-2">
-                <span className="text-sm font-semibold text-slate-800">To account</span>
+                <span className="text-sm font-semibold text-slate-800">{t('app.transactions.toAccount')}</span>
                 <div className="relative">
                   <select
                     value={form.transfer_account}
@@ -308,7 +316,7 @@ export function TransactionsPage({ authToken }) {
                     disabled={!hasAccounts}
                     className={selectClass}
                   >
-                    <option value="">Select destination account</option>
+                    <option value="">{t('app.transactions.selectDestination')}</option>
                     {availableTransferAccounts.map((account) => (
                       <option key={account.id} value={account.id}>
                         {account.name}
@@ -321,7 +329,7 @@ export function TransactionsPage({ authToken }) {
             ) : null}
 
             <label className="block space-y-2">
-              <span className="text-sm font-semibold text-slate-800">Notes</span>
+              <span className="text-sm font-semibold text-slate-800">{t('app.transactions.notes')}</span>
               <textarea
                 value={form.notes}
                 onChange={(event) => updateForm('notes', event.target.value)}
@@ -336,7 +344,7 @@ export function TransactionsPage({ authToken }) {
 
           <div className="mt-6 flex flex-wrap gap-3">
             <button type="submit" disabled={!hasAccounts} className="inline-flex rounded-full bg-[linear-gradient(135deg,#22d3ee_0%,#67e8f9_100%)] px-6 py-3 text-sm font-bold tracking-[0.01em] text-slate-950 shadow-[0_16px_35px_rgba(34,211,238,0.18)] transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50">
-              {editingId ? 'Update transaction' : 'Add transaction'}
+              {editingId ? t('app.transactions.updateTransaction') : t('app.transactions.addTransaction')}
             </button>
             {editingId ? (
               <button
@@ -347,7 +355,7 @@ export function TransactionsPage({ authToken }) {
                 }}
                 className="inline-flex rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-bold tracking-[0.01em] text-slate-700 transition hover:bg-slate-50"
               >
-                Cancel edit
+                {t('app.transactions.cancelEdit')}
               </button>
             ) : null}
           </div>
@@ -356,50 +364,50 @@ export function TransactionsPage({ authToken }) {
         <div className={surfaceClass}>
           <div className="flex flex-col gap-4 border-b border-slate-200/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-xs uppercase tracking-[0.24em] text-slate-500">Browse entries</p>
-              <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950">Filter and review faster</h2>
+              <p className="text-xs uppercase tracking-[0.24em] text-slate-500">{t('app.transactions.browseEntries')}</p>
+              <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950">{t('app.transactions.browseTitle')}</h2>
             </div>
             <div className="inline-flex self-start rounded-full border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.2em] text-slate-500">
-              Search tools
+              {t('app.transactions.searchTools')}
             </div>
           </div>
 
           <div className="mt-6 grid gap-4 md:grid-cols-[1.35fr_0.9fr_0.9fr] xl:grid-cols-[1.5fr_1fr_1fr]">
             <label className="block space-y-2 md:col-span-3 xl:col-span-1">
-              <span className="text-xs font-black uppercase tracking-[0.22em] text-slate-400">Search</span>
+              <span className="text-xs font-black uppercase tracking-[0.22em] text-slate-400">{t('app.transactions.search')}</span>
               <input
                 type="text"
-                placeholder="Search transactions"
+                placeholder={t('app.transactions.searchPlaceholder')}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 className={inputClass}
               />
             </label>
             <label className="block space-y-2">
-              <span className="text-xs font-black uppercase tracking-[0.22em] text-slate-400">Type</span>
+              <span className="text-xs font-black uppercase tracking-[0.22em] text-slate-400">{t('app.common.type')}</span>
               <div className="relative">
                 <select
                   value={typeFilter}
                   onChange={(event) => setTypeFilter(event.target.value)}
                   className={selectClass}
                 >
-                  <option value="all">All types</option>
-                  <option value="income">Income</option>
-                  <option value="expense">Expense</option>
-                  <option value="transfer">Transfer</option>
+                  <option value="all">{t('app.transactions.allTypes')}</option>
+                  <option value="income">{t('app.transactionType.income')}</option>
+                  <option value="expense">{t('app.transactionType.expense')}</option>
+                  <option value="transfer">{t('app.transactionType.transfer')}</option>
                 </select>
                 <SelectChevron />
               </div>
             </label>
             <label className="block space-y-2">
-              <span className="text-xs font-black uppercase tracking-[0.22em] text-slate-400">Category</span>
+              <span className="text-xs font-black uppercase tracking-[0.22em] text-slate-400">{t('app.common.category')}</span>
               <div className="relative">
                 <select
                   value={categoryFilter}
                   onChange={(event) => setCategoryFilter(event.target.value)}
                   className={selectClass}
                 >
-                  <option value="all">All categories</option>
+                  <option value="all">{t('app.transactions.allCategories')}</option>
                   {categories.map((category) => (
                     <option key={category.id} value={category.id}>
                       {category.name}
@@ -412,19 +420,19 @@ export function TransactionsPage({ authToken }) {
           </div>
 
           <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-slate-500">Use filters to trim the list without leaving the page.</p>
+            <p className="text-sm text-slate-500">{t('app.transactions.filterHint')}</p>
             <label className="block w-full max-w-xs space-y-2">
-              <span className="text-xs font-black uppercase tracking-[0.22em] text-slate-400">Sort</span>
+              <span className="text-xs font-black uppercase tracking-[0.22em] text-slate-400">{t('app.transactions.sort')}</span>
               <div className="relative">
                 <select
                   value={sortOrder}
                   onChange={(event) => setSortOrder(event.target.value)}
                   className={selectClass}
                 >
-                  <option value="-transaction_date">Latest first</option>
-                  <option value="transaction_date">Oldest first</option>
-                  <option value="-amount">Highest amount</option>
-                  <option value="amount">Lowest amount</option>
+                  <option value="-transaction_date">{t('app.transactions.sortLatest')}</option>
+                  <option value="transaction_date">{t('app.transactions.sortOldest')}</option>
+                  <option value="-amount">{t('app.transactions.sortHighest')}</option>
+                  <option value="amount">{t('app.transactions.sortLowest')}</option>
                 </select>
                 <SelectChevron />
               </div>
@@ -433,11 +441,11 @@ export function TransactionsPage({ authToken }) {
 
           <div className="mt-6 space-y-3">
             {loading ? (
-              <p className="rounded-3xl border border-slate-200 bg-slate-50 px-4 py-5 text-sm text-slate-500">Loading transactions...</p>
+              <p className="rounded-3xl border border-slate-200 bg-slate-50 px-4 py-5 text-sm text-slate-500">{t('app.transactions.loading')}</p>
             ) : transactions.length === 0 ? (
               <div className="rounded-3xl border border-dashed border-slate-300 bg-slate-50/80 p-6">
-                <p className="text-sm font-bold text-slate-900">No transactions yet</p>
-                <p className="mt-2 text-sm leading-7 text-slate-500">Your entries will appear here after you manually add them.</p>
+                <p className="text-sm font-bold text-slate-900">{t('app.transactions.emptyTitle')}</p>
+                <p className="mt-2 text-sm leading-7 text-slate-500">{t('app.transactions.emptyHint')}</p>
               </div>
             ) : (
               transactions.map((transaction) => (
@@ -445,14 +453,14 @@ export function TransactionsPage({ authToken }) {
                   <div className="flex flex-col gap-3 min-[560px]:flex-row min-[560px]:items-center min-[560px]:justify-between">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-base font-black text-slate-900">{transaction.transaction_type === 'transfer' ? 'Transfer' : transaction.category_name || 'Uncategorized'}</p>
+                        <p className="text-base font-black text-slate-900">{transaction.transaction_type === 'transfer' ? t('app.transactionType.transfer') : transaction.category_name || t('app.common.uncategorized')}</p>
                         <span className={`rounded-full px-2.5 py-1 text-[0.68rem] font-black uppercase tracking-[0.18em] ${transaction.transaction_type === 'income' ? 'bg-emerald-100 text-emerald-700' : transaction.transaction_type === 'transfer' ? 'bg-cyan-100 text-cyan-700' : 'bg-slate-200 text-slate-600'}`}>
-                          {transaction.transaction_type}
+                          {translateTransactionType(t, transaction.transaction_type)}
                         </span>
                       </div>
                       <p className="mt-1 text-sm leading-6 text-slate-500">
-                        {transaction.notes || 'No notes'} · {transaction.account_name}
-                        {transaction.transfer_account_name ? ` to ${transaction.transfer_account_name}` : ''} · {transaction.transaction_date}
+                        {transaction.notes || t('app.transactions.noNotes')} · {transaction.account_name}
+                        {transaction.transfer_account_name ? ` ${t('app.common.toAccount', { name: transaction.transfer_account_name })}` : ''} · {transaction.transaction_date}
                       </p>
                     </div>
                     <div className="flex w-full items-center gap-3 min-[560px]:w-auto min-[560px]:shrink-0 min-[560px]:flex-nowrap">
@@ -460,10 +468,10 @@ export function TransactionsPage({ authToken }) {
                         {transaction.transaction_type === 'expense' ? '-' : transaction.transaction_type === 'income' ? '+' : ''}{formatCurrency(transaction.amount)}
                       </p>
                       <button type="button" onClick={() => handleEdit(transaction)} className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
-                        Edit
+                        {t('app.common.edit')}
                       </button>
                       <button type="button" onClick={() => handleDelete(transaction.id)} className="rounded-full border border-rose-200 bg-white px-4 py-2 text-sm font-bold text-rose-600 transition hover:bg-rose-50">
-                        Delete
+                        {t('app.common.delete')}
                       </button>
                     </div>
                   </div>

@@ -1,8 +1,15 @@
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction as db_transaction
+from django.db.models import F, Q, Sum
+from django.utils import timezone
+from django.utils.encoding import force_str
+from django.utils.http import urlsafe_base64_decode
 from rest_framework import serializers
 
 from .models import (
@@ -72,8 +79,14 @@ def apply_account_flow(account, amount, direction):
     if direction == 'outflow':
         multiplier *= Decimal('-1')
 
-    account.balance = Decimal(account.balance) + (amount * multiplier)
-    account.save(update_fields=['balance', 'updated_at'])
+    # Update the row in the database itself, so two changes to the same account
+    # (for example undoing and redoing an edited transaction) never overwrite
+    # each other through a stale copy of the account.
+    type(account).objects.filter(pk=account.pk).update(
+        balance=F('balance') + (amount * multiplier),
+        updated_at=timezone.now(),
+    )
+    account.refresh_from_db(fields=['balance', 'updated_at'])
 
 
 def apply_transaction_effect(instance):
@@ -104,15 +117,44 @@ def reverse_transaction_effect(instance):
         apply_account_flow(instance.transfer_account, instance.amount, 'outflow')
 
 
+class UserScopedRelationsMixin:
+    """Lets related fields accept only objects that belong to the signed-in user.
+
+    Without this, a user could send the ID of someone else's account or category
+    and then see its name in the response. 'own' fields take only the user's own
+    rows; 'own_or_default' fields also take shared default categories.
+    """
+
+    user_scoped_fields = {}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if not user or not user.is_authenticated:
+            return
+
+        for field_name, scope in self.user_scoped_fields.items():
+            field = self.fields.get(field_name)
+            if field is None or field.read_only or getattr(field, 'queryset', None) is None:
+                continue
+            model = field.queryset.model
+            if scope == 'own_or_default':
+                field.queryset = model.objects.filter(Q(user=user) | Q(user__isnull=True))
+            else:
+                field.queryset = model.objects.filter(user=user)
+
+
 class UserSerializer(serializers.ModelSerializer):
     is_staff = serializers.BooleanField()
+    is_superuser = serializers.BooleanField(read_only=True)
     full_name = serializers.SerializerMethodField()
     monthly_budget_goal = serializers.SerializerMethodField()
     settings = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'email', 'full_name', 'monthly_budget_goal', 'settings', 'is_staff', 'date_joined']
+        fields = ['id', 'email', 'full_name', 'monthly_budget_goal', 'settings', 'is_staff', 'is_superuser', 'date_joined']
 
     def get_full_name(self, user):
         profile = get_user_profile(user)
@@ -174,6 +216,48 @@ class LoginSerializer(serializers.Serializer):
         return value.strip().lower()
 
 
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    language = serializers.ChoiceField(choices=['tl', 'en'], required=False)
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    default_error_messages = {
+        'invalid_link': 'This reset link is invalid or has expired. Please ask for a new one.',
+    }
+
+    def validate(self, attrs):
+        try:
+            user_id = force_str(urlsafe_base64_decode(attrs['uid']))
+            user = User.objects.get(pk=user_id, is_active=True, is_staff=False)
+        except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+            self.fail('invalid_link')
+
+        if not default_token_generator.check_token(user, attrs['token']):
+            self.fail('invalid_link')
+
+        try:
+            validate_password(attrs['new_password'], user)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({'new_password': list(error.messages)})
+
+        attrs['user'] = user
+        return attrs
+
+    def save(self, **kwargs):
+        user = self.validated_data['user']
+        user.set_password(self.validated_data['new_password'])
+        user.save(update_fields=['password'])
+        return user
+
+
 class ProfileUpdateSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=255, required=False)
     monthly_budget_goal = serializers.CharField(required=False, allow_blank=True)
@@ -230,7 +314,9 @@ class CategorySerializer(serializers.ModelSerializer):
         read_only_fields = ['is_default', 'created_at', 'updated_at']
 
 
-class RecurringTransactionSerializer(serializers.ModelSerializer):
+class RecurringTransactionSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+    user_scoped_fields = {'account': 'own', 'category': 'own_or_default'}
+
     class Meta:
         model = RecurringTransaction
         fields = [
@@ -249,9 +335,25 @@ class RecurringTransactionSerializer(serializers.ModelSerializer):
             'updated_at',
         ]
         read_only_fields = ['created_at', 'updated_at']
+        extra_kwargs = {'next_run_date': {'required': False}}
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if self.instance is None and not attrs.get('next_run_date'):
+            attrs['next_run_date'] = attrs['start_date']
+        if attrs.get('amount') is not None and attrs['amount'] <= 0:
+            raise serializers.ValidationError({'amount': 'Enter an amount greater than zero.'})
+        return attrs
 
 
-class TransactionSerializer(serializers.ModelSerializer):
+class TransactionSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+    user_scoped_fields = {
+        'account': 'own',
+        'transfer_account': 'own',
+        'category': 'own_or_default',
+        'recurring_template': 'own',
+    }
+
     account_name = serializers.CharField(source='account.name', read_only=True)
     transfer_account_name = serializers.CharField(source='transfer_account.name', read_only=True)
     category_name = serializers.CharField(source='category.name', read_only=True)
@@ -329,9 +431,12 @@ class TransactionSerializer(serializers.ModelSerializer):
         return instance
 
 
-class BudgetSerializer(serializers.ModelSerializer):
+class BudgetSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+    user_scoped_fields = {'category': 'own_or_default'}
+
     category_name = serializers.CharField(source='category.name', read_only=True)
     category_color = serializers.CharField(source='category.color', read_only=True)
+    spent = serializers.SerializerMethodField()
 
     class Meta:
         model = Budget
@@ -343,13 +448,32 @@ class BudgetSerializer(serializers.ModelSerializer):
             'month',
             'amount',
             'alert_threshold',
+            'spent',
             'created_at',
             'updated_at',
         ]
         read_only_fields = ['created_at', 'updated_at']
 
+    def validate_month(self, value):
+        # A budget covers a whole month, so it is always stored on the 1st.
+        return value.replace(day=1)
 
-class IncomeSourceSerializer(serializers.ModelSerializer):
+    def get_spent(self, budget):
+        month_start = budget.month.replace(day=1)
+        next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
+        total = Transaction.objects.filter(
+            user=budget.user,
+            category=budget.category,
+            transaction_type='expense',
+            transaction_date__gte=month_start,
+            transaction_date__lt=next_month,
+        ).aggregate(total=Sum('amount'))['total']
+        return str(Decimal(total or 0).quantize(Decimal('0.01')))
+
+
+class IncomeSourceSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+    user_scoped_fields = {'account': 'own'}
+
     account_name = serializers.CharField(source='account.name', read_only=True)
 
     class Meta:
@@ -369,7 +493,9 @@ class IncomeSourceSerializer(serializers.ModelSerializer):
         read_only_fields = ['created_at', 'updated_at']
 
 
-class BillReminderSerializer(serializers.ModelSerializer):
+class BillReminderSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+    user_scoped_fields = {'account': 'own', 'category': 'own_or_default'}
+
     account_name = serializers.CharField(source='account.name', read_only=True)
     category_name = serializers.CharField(source='category.name', read_only=True)
 
@@ -444,14 +570,48 @@ class AdminTransactionSerializer(serializers.ModelSerializer):
 
 
 class AdminCategorySerializer(serializers.ModelSerializer):
+    """Shared default categories that every user can pick. Managed by the admin."""
+
     total = serializers.SerializerMethodField()
 
     class Meta:
         model = Category
-        fields = ['id', 'name', 'total']
+        fields = ['id', 'name', 'category_type', 'color', 'icon', 'total']
+        read_only_fields = ['total']
 
     def get_total(self, obj):
         return obj.transactions.count()
+
+    def validate(self, attrs):
+        name = attrs.get('name', getattr(self.instance, 'name', '')).strip()
+        category_type = attrs.get('category_type', getattr(self.instance, 'category_type', 'expense'))
+        duplicates = Category.objects.filter(user__isnull=True, name__iexact=name, category_type=category_type)
+        if self.instance:
+            duplicates = duplicates.exclude(pk=self.instance.pk)
+        if duplicates.exists():
+            raise serializers.ValidationError({'name': 'A default category with this name and type already exists.'})
+        attrs['name'] = name
+        return attrs
+
+
+class AdminBroadcastSerializer(serializers.Serializer):
+    notification_type = serializers.ChoiceField(choices=['system', 'security', 'budget'])
+    title = serializers.CharField(max_length=255)
+    message = serializers.CharField(max_length=2000)
+
+
+class FeedbackCreateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Feedback
+        fields = ['email', 'message']
+
+    def validate_message(self, value):
+        value = value.strip()
+        if len(value) < 5:
+            raise serializers.ValidationError('Please write a little more.')
+        if len(value) > 2000:
+            raise serializers.ValidationError('Please keep it under 2,000 characters.')
+        return value
 
 
 class AdminBudgetSerializer(serializers.ModelSerializer):
@@ -496,10 +656,69 @@ class SecurityLogSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = SecurityLog
-        fields = ['id', 'title', 'user', 'time', 'status']
+        fields = ['id', 'title', 'user', 'ip_address', 'time', 'status']
         
     def get_user(self, obj):
         return obj.user.email if obj.user else 'System'
         
     def get_time(self, obj):
         return obj.created_at.strftime('%b %d, %Y %I:%M %p')
+
+
+def check_new_password(password, user=None):
+    try:
+        validate_password(password, user=user)
+    except DjangoValidationError as error:
+        raise serializers.ValidationError(list(error.messages)) from error
+    return password
+
+
+class AdminAccountSerializer(serializers.ModelSerializer):
+    """An admin account as the superuser sees it in the admin dashboard."""
+
+    full_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = ['id', 'email', 'full_name', 'is_active', 'is_superuser', 'last_login', 'date_joined']
+        read_only_fields = ['id', 'email', 'full_name', 'is_superuser', 'last_login', 'date_joined']
+
+    def get_full_name(self, user):
+        profile = get_user_profile(user)
+        return profile.full_name if profile else ''
+
+
+class AdminAccountCreateSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    full_name = serializers.CharField(max_length=150)
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_email(self, value):
+        email = value.strip().lower()
+        if User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email)).exists():
+            raise serializers.ValidationError('An account with this email already exists.')
+        return email
+
+    def validate(self, attrs):
+        check_new_password(attrs['password'], User(email=attrs['email'], username=attrs['email']))
+        return attrs
+
+
+class AdminSetPasswordSerializer(serializers.Serializer):
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_password(self, value):
+        return check_new_password(value, self.context.get('target_user'))
+
+
+class OwnPasswordChangeSerializer(serializers.Serializer):
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_current_password(self, value):
+        if not self.context['request'].user.check_password(value):
+            raise serializers.ValidationError('Your current password is not correct.')
+        return value
+
+    def validate_new_password(self, value):
+        return check_new_password(value, self.context['request'].user)

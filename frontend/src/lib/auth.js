@@ -8,7 +8,11 @@ async function parseResponse(response) {
 
   if (!response.ok) {
     const detail = payload?.detail || Object.values(payload || {}).flat().find(Boolean) || 'Something went wrong.'
-    throw new Error(detail)
+    const error = new Error(detail)
+    error.status = response.status
+    error.code = payload?.code
+    error.payload = payload
+    throw error
   }
 
   return payload
@@ -88,4 +92,27 @@ export async function logoutAccount(token) {
   if (!response.ok && response.status !== 401) {
     await parseResponse(response)
   }
+}
+export async function requestPasswordReset({ email, language }) {
+  return parseResponse(
+    await fetch(`${API_BASE}/password-reset/`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email, language }),
+    })
+  )
+}
+
+export async function confirmPasswordReset({ uid, token, newPassword }) {
+  return parseResponse(
+    await fetch(`${API_BASE}/password-reset/confirm/`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ uid, token, new_password: newPassword }),
+    })
+  )
 }

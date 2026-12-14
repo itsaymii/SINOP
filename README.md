@@ -13,13 +13,13 @@ New accounts start with an empty finance workspace. Users manually create their 
   - Tailwind CSS 4
   - `lucide-react` for icon components
 - Backend
-  - Django 6.0.3
+  - Django 6.0.11
   - Django REST Framework
   - DRF Token Authentication (`rest_framework.authtoken`)
   - `django-cors-headers` for frontend/backend local development
 - Database
   - SQLite for local development
-  - Clean schema structure for future PostgreSQL migration
+  - PostgreSQL in production through `DATABASE_URL`
 
 ## Project structure
 
@@ -82,6 +82,12 @@ All finance resource endpoints are token-protected and scoped to the authenticat
 ## Local run instructions
 
 ### 1. Apply migrations
+
+Debug mode is off by default, and without debug mode the backend needs a real `DJANGO_SECRET_KEY`. On your own computer, turn debug mode on first:
+
+```powershell
+$env:DJANGO_DEBUG = "True"
+```
 
 ```powershell
 Set-Location backend
@@ -160,15 +166,18 @@ Sinop is designed as a static frontend on Vercel and a Django backend on Render.
 3. Set the service type to `Web Service`.
 4. Use these settings:
    - Build command: `pip install -r requirements.txt`
-   - Start command: `python manage.py migrate && python manage.py ensure_admin && gunicorn config.wsgi:application --workers 2 --bind 0.0.0.0:$PORT`
+   - Start command: `python manage.py migrate && python manage.py createcachetable && python manage.py ensure_admin && gunicorn config.wsgi:application --workers 2 --bind 0.0.0.0:$PORT`
    - Environment: `Python 3.14`
 5. Set environment variables:
-   - `DJANGO_SECRET_KEY` - a secure secret key
-   - `DJANGO_DEBUG=False`
+   - `DJANGO_SECRET_KEY` - a long random secret key (required: the backend refuses to start without it when debug mode is off)
+   - Leave `DJANGO_DEBUG` unset or set it to `False`. Never set it to `True` on Render.
+   - `DJANGO_CSRF_TRUSTED_ORIGINS=https://<your-backend-domain>` (needed for the Django admin login form)
    - `DJANGO_ALLOWED_HOSTS=<your-backend-domain>`
    - `CORS_ALLOWED_ORIGINS=https://<your-frontend-domain>`
    - `DJANGO_ADMIN_EMAIL` - the email for the admin account
    - `DJANGO_ADMIN_PASSWORD` - a long, private password for the admin account (12 characters or more)
+   - For Forgot password emails: `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_HOST_USER`, `DJANGO_EMAIL_HOST_PASSWORD`, `DJANGO_DEFAULT_FROM_EMAIL`, and `FRONTEND_URL=https://<your-frontend-domain>`. Without all of these, the Forgot password form says email is not set up.
+   - `DATABASE_URL` - a PostgreSQL address. Without it the backend uses SQLite, and Render deletes that file on every deploy, so all users and records are lost.
 
 ### Required files
 

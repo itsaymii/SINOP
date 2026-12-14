@@ -12,6 +12,9 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 
 import os
 from pathlib import Path
+from urllib.parse import parse_qsl, unquote, urlparse
+
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,16 +23,55 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get(
-    'DJANGO_SECRET_KEY',
-    'django-insecure-yvb=!%9dr^f7za(3o%xv0(!eiozv4l=%^5nnrjzmfpmlo6ue1k'
-)
+# DEBUG is off unless DJANGO_DEBUG=True is set. Turn it on only on your own computer.
+DEBUG = os.environ.get('DJANGO_DEBUG', 'False') == 'True'
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get('DJANGO_DEBUG', 'True') == 'True'
+# The secret key signs password reset links and admin sessions, so the live site
+# must use its own key from the DJANGO_SECRET_KEY environment variable.
+# The fallback below is only for local development with DEBUG on.
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', '')
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            'Set DJANGO_SECRET_KEY to a long random value. '
+            'For local development you can set DJANGO_DEBUG=True instead.'
+        )
+    SECRET_KEY = 'django-insecure-local-development-only'
 
-ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', '127.0.0.1,localhost,sinop.onrender.com').split(',')
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get('DJANGO_ALLOWED_HOSTS', '127.0.0.1,localhost,sinop.onrender.com').split(',')
+    if host.strip()
+]
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip().rstrip('/')
+    for origin in os.environ.get('DJANGO_CSRF_TRUSTED_ORIGINS', 'https://sinop.onrender.com').split(',')
+    if origin.strip()
+]
+
+# Render tells every service its own address in RENDER_EXTERNAL_HOSTNAME
+# (for example my-sinop.onrender.com). Trust it automatically, so a new Render
+# service works even if its name is not sinop.
+RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME', '').strip()
+if RENDER_EXTERNAL_HOSTNAME:
+    if RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+    _render_origin = f'https://{RENDER_EXTERNAL_HOSTNAME}'
+    if _render_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_render_origin)
+
+# HTTPS protections for the live site. Render serves the site over HTTPS and
+# tells Django so through the X-Forwarded-Proto header.
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'same-origin'
+X_FRAME_OPTIONS = 'DENY'
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = int(os.environ.get('DJANGO_HSTS_SECONDS', str(60 * 60 * 24 * 365)))
+    SECURE_SSL_REDIRECT = os.environ.get('DJANGO_SSL_REDIRECT', 'False') == 'True'
 
 
 # Application definition
@@ -82,12 +124,35 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+# Set DATABASE_URL to a PostgreSQL address (for example from Render PostgreSQL,
+# Neon or Supabase) so the data survives redeploys. Without it, Sinop uses a
+# local SQLite file, which Render deletes on every deploy.
+DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
+
+if DATABASE_URL:
+    _db_url = urlparse(DATABASE_URL)
+    if _db_url.scheme not in ('postgres', 'postgresql'):
+        raise ImproperlyConfigured('DATABASE_URL must start with postgres:// or postgresql://')
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': unquote(_db_url.path.lstrip('/')),
+            'USER': unquote(_db_url.username or ''),
+            'PASSWORD': unquote(_db_url.password or ''),
+            'HOST': _db_url.hostname or '',
+            'PORT': str(_db_url.port or ''),
+            'CONN_MAX_AGE': 60,
+            'CONN_HEALTH_CHECKS': True,
+            'OPTIONS': dict(parse_qsl(_db_url.query)),
+        }
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
 
 
 # Password validation
@@ -124,7 +189,10 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
+# `python manage.py collectstatic` copies the admin site's CSS and JavaScript
+# here during the build, and config/urls.py serves them from this folder.
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
@@ -139,7 +207,7 @@ CORS_ALLOWED_ORIGINS = [
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.TokenAuthentication',
+        'api.authentication.ExpiringTokenAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.AllowAny',
@@ -151,3 +219,58 @@ REST_FRAMEWORK = {
 ADMIN_EMAIL = os.environ.get('DJANGO_ADMIN_EMAIL', '').strip().lower()
 ADMIN_PASSWORD = os.environ.get('DJANGO_ADMIN_PASSWORD', '')
 ADMIN_FULL_NAME = os.environ.get('DJANGO_ADMIN_FULL_NAME', 'Sinop Admin')
+
+# Password reset by email.
+# Set DJANGO_EMAIL_HOST (and the user, password and port) to send real emails through SMTP.
+# For local testing, set DJANGO_EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
+# to print the reset email in the terminal instead. With neither set, the reset
+# endpoint answers that email is not set up, so no one waits for an email that never comes.
+EMAIL_HOST = os.environ.get('DJANGO_EMAIL_HOST', '').strip()
+EMAIL_PORT = int(os.environ.get('DJANGO_EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.environ.get('DJANGO_EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('DJANGO_EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = os.environ.get('DJANGO_EMAIL_USE_TLS', 'True') == 'True'
+DEFAULT_FROM_EMAIL = os.environ.get('DJANGO_DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'no-reply@sinop.local')
+
+_email_backend = os.environ.get('DJANGO_EMAIL_BACKEND', '').strip()
+if not _email_backend and EMAIL_HOST:
+    _email_backend = 'django.core.mail.backends.smtp.EmailBackend'
+if _email_backend:
+    EMAIL_BACKEND = _email_backend
+PASSWORD_RESET_EMAIL_ENABLED = bool(_email_backend)
+
+# Where the reset link in the email points. Use the address of the React site.
+FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:5173').rstrip('/')
+
+# Reset links stop working after one hour.
+PASSWORD_RESET_TIMEOUT = 60 * 60
+
+# Rate limits. Counts are kept in a database table (see CACHES), so every
+# Gunicorn worker shares them and a restart does not reset them.
+REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'] = {
+    'password_reset': '5/hour',
+    'password_reset_email': '3/hour',
+    'login': '30/minute',
+    'register': '10/hour',
+    'feedback': '5/hour',
+}
+
+# How many proxies sit in front of Django. When set, the visitor's address is
+# read from that position in X-Forwarded-For, so a visitor cannot fake it.
+if os.environ.get('DJANGO_NUM_PROXIES', '').strip():
+    REST_FRAMEWORK['NUM_PROXIES'] = int(os.environ['DJANGO_NUM_PROXIES'])
+
+# After this many wrong passwords for one email, that email is locked for
+# LOGIN_LOCKOUT_SECONDS. This holds even if the guesses come from many addresses.
+LOGIN_MAX_FAILED_ATTEMPTS = int(os.environ.get('DJANGO_LOGIN_MAX_FAILED_ATTEMPTS', '10'))
+LOGIN_LOCKOUT_SECONDS = int(os.environ.get('DJANGO_LOGIN_LOCKOUT_SECONDS', str(15 * 60)))
+
+# Login tokens stop working this many days after sign-in.
+AUTH_TOKEN_LIFETIME_DAYS = int(os.environ.get('DJANGO_AUTH_TOKEN_LIFETIME_DAYS', '30'))
+
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
+        'LOCATION': 'sinop_cache',
+    }
+}

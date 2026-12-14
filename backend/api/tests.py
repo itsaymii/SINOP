@@ -1,10 +1,16 @@
 from django.contrib.auth.models import User
-from django.core.management import call_command
+from django.contrib.auth.tokens import default_token_generator
+from django.core import mail
+from django.core.cache import cache
+from django.core.management import CommandError, call_command
 from django.test import override_settings
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from rest_framework import status
+from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
-from .models import Category, DashboardWidget, FinancialAccount, Transaction, UserProfile
+from .models import BillReminder, Budget, Category, DashboardWidget, Feedback, FinancialAccount, Notification, RecurringTransaction, SecurityLog, Transaction, UserProfile
 
 
 class AuthApiTests(APITestCase):
@@ -84,6 +90,68 @@ class AuthApiTests(APITestCase):
 		user.refresh_from_db()
 		self.assertEqual(user.profile.full_name, 'Pedro Dela Cruz')
 		self.assertEqual(str(user.profile.monthly_budget_goal), '15000.00')
+
+
+class LoginProtectionTests(APITestCase):
+	def setUp(self):
+		cache.clear()
+		User.objects.create_user(username='lola@example.com', email='lola@example.com', password='SinopSecurePass123!')
+
+	def tearDown(self):
+		cache.clear()
+
+	@override_settings(LOGIN_MAX_FAILED_ATTEMPTS=3)
+	def test_email_is_locked_after_too_many_wrong_passwords(self):
+		for _ in range(3):
+			response = self.client.post('/api/auth/login/', {'email': 'lola@example.com', 'password': 'wrong-password'}, format='json')
+			self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+		response = self.client.post('/api/auth/login/', {'email': 'lola@example.com', 'password': 'SinopSecurePass123!'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+		self.assertEqual(response.data['code'], 'too_many_attempts')
+
+	@override_settings(LOGIN_MAX_FAILED_ATTEMPTS=3)
+	def test_successful_login_clears_failed_attempts(self):
+		for _ in range(2):
+			self.client.post('/api/auth/login/', {'email': 'lola@example.com', 'password': 'wrong-password'}, format='json')
+
+		response = self.client.post('/api/auth/login/', {'email': 'lola@example.com', 'password': 'SinopSecurePass123!'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+		for _ in range(2):
+			self.client.post('/api/auth/login/', {'email': 'lola@example.com', 'password': 'wrong-password'}, format='json')
+		response = self.client.post('/api/auth/login/', {'email': 'lola@example.com', 'password': 'SinopSecurePass123!'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+
+class TokenExpiryTests(APITestCase):
+	def setUp(self):
+		self.user = User.objects.create_user(username='cora@example.com', email='cora@example.com', password='SinopSecurePass123!')
+
+	@override_settings(AUTH_TOKEN_LIFETIME_DAYS=30)
+	def test_old_token_stops_working(self):
+		from datetime import timedelta
+		from django.utils import timezone
+
+		token = Token.objects.create(user=self.user)
+		Token.objects.filter(pk=token.pk).update(created=timezone.now() - timedelta(days=31))
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
+
+		response = self.client.get('/api/auth/me/')
+		self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+		self.assertFalse(Token.objects.filter(pk=token.pk).exists())
+
+	@override_settings(AUTH_TOKEN_LIFETIME_DAYS=30)
+	def test_login_replaces_expired_token(self):
+		from datetime import timedelta
+		from django.utils import timezone
+
+		old = Token.objects.create(user=self.user)
+		Token.objects.filter(pk=old.pk).update(created=timezone.now() - timedelta(days=31))
+
+		response = self.client.post('/api/auth/login/', {'email': 'cora@example.com', 'password': 'SinopSecurePass123!'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.assertNotEqual(response.data['token'], old.key)
 
 
 class DashboardAccountTests(APITestCase):
@@ -202,25 +270,151 @@ class TransactionBalanceTests(APITestCase):
 		self.assertEqual(str(self.wallet.balance), '1250.00')
 		self.assertEqual(str(self.savings.balance), '550.00')
 
-	def test_deleting_transaction_keeps_current_balance(self):
-		create_response = self.client.post(
+	def test_bad_filter_values_give_400_not_500(self):
+		for query in ['category=abc', 'start_date=not-a-date', 'end_date=2026-13-40', 'type=gift']:
+			response = self.client.get(f'/api/transactions/?{query}')
+			self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, query)
+
+	def _create_expense(self, amount='100', account=None):
+		response = self.client.post(
 			'/api/transactions/',
 			{
-				'account': self.wallet.id,
+				'account': (account or self.wallet).id,
 				'category': self.expense_category.id,
-				'amount': '100',
+				'amount': amount,
 				'transaction_type': 'expense',
 				'transaction_date': '2026-04-05',
 			},
 			format='json',
 		)
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+		return response.data
 
-		self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
-		delete_response = self.client.delete(f"/api/transactions/{create_response.data['id']}/")
+	def test_deleting_transaction_restores_balance(self):
+		created = self._create_expense('100')
+		self.wallet.refresh_from_db()
+		self.assertEqual(str(self.wallet.balance), '1400.00')
+
+		delete_response = self.client.delete(f"/api/transactions/{created['id']}/")
 
 		self.assertEqual(delete_response.status_code, status.HTTP_204_NO_CONTENT)
 		self.wallet.refresh_from_db()
-		self.assertEqual(str(self.wallet.balance), '1400.00')
+		self.assertEqual(str(self.wallet.balance), '1500.00')
+
+	def test_deleting_transfer_restores_both_accounts(self):
+		response = self.client.post(
+			'/api/transactions/',
+			{
+				'account': self.wallet.id,
+				'transfer_account': self.savings.id,
+				'amount': '250',
+				'transaction_type': 'transfer',
+				'transaction_date': '2026-04-05',
+			},
+			format='json',
+		)
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+		self.client.delete(f"/api/transactions/{response.data['id']}/")
+
+		self.wallet.refresh_from_db()
+		self.savings.refresh_from_db()
+		self.assertEqual(str(self.wallet.balance), '1500.00')
+		self.assertEqual(str(self.savings.balance), '300.00')
+
+	def test_editing_amount_with_full_payload_updates_balance_once(self):
+		created = self._create_expense('100')
+		payload = {
+			'account': self.wallet.id,
+			'category': self.expense_category.id,
+			'amount': '50',
+			'transaction_type': 'expense',
+			'transaction_date': '2026-04-05',
+		}
+
+		response = self.client.put(f"/api/transactions/{created['id']}/", payload, format='json')
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.wallet.refresh_from_db()
+		self.assertEqual(str(self.wallet.balance), '1450.00')
+
+	def test_moving_transaction_to_another_account_moves_balance(self):
+		created = self._create_expense('100')
+
+		response = self.client.patch(
+			f"/api/transactions/{created['id']}/",
+			{'account': self.savings.id},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.wallet.refresh_from_db()
+		self.savings.refresh_from_db()
+		self.assertEqual(str(self.wallet.balance), '1500.00')
+		self.assertEqual(str(self.savings.balance), '200.00')
+
+
+class CrossUserAccessTests(APITestCase):
+	def setUp(self):
+		self.user = User.objects.create_user(username='ana@example.com', email='ana@example.com', password='SinopSecurePass123!')
+		self.other = User.objects.create_user(username='ben@example.com', email='ben@example.com', password='SinopSecurePass123!')
+		self.other_account = FinancialAccount.objects.create(user=self.other, name='Ben Savings', account_type='savings', balance='5000')
+		self.other_category = Category.objects.create(user=self.other, name='Ben Secret', category_type='expense')
+		self.own_category = Category.objects.create(user=self.user, name='Food', category_type='expense')
+		token = Token.objects.create(user=self.user)
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
+
+	def test_bill_cannot_use_another_users_account_or_category(self):
+		response = self.client.post(
+			'/api/bills/',
+			{'title': 'Kuryente', 'amount': '1500', 'due_date': '2026-12-20', 'account': self.other_account.id, 'category': self.other_category.id},
+			format='json',
+		)
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertIn('account', response.data)
+		self.assertIn('category', response.data)
+
+	def test_budget_cannot_use_another_users_category(self):
+		response = self.client.post(
+			'/api/budgets/',
+			{'category': self.other_category.id, 'month': '2026-12-01', 'amount': '3000'},
+			format='json',
+		)
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertIn('category', response.data)
+
+	def test_income_source_cannot_use_another_users_account(self):
+		response = self.client.post(
+			'/api/income-sources/',
+			{'name': 'Sahod', 'amount': '20000', 'account': self.other_account.id},
+			format='json',
+		)
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertIn('account', response.data)
+
+	def test_recurring_cannot_use_another_users_account(self):
+		response = self.client.post(
+			'/api/recurring-transactions/',
+			{
+				'account': self.other_account.id,
+				'category': self.own_category.id,
+				'title': 'Netflix',
+				'amount': '549',
+				'transaction_type': 'expense',
+				'frequency': 'monthly',
+				'start_date': '2026-12-01',
+				'next_run_date': '2026-12-01',
+			},
+			format='json',
+		)
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertIn('account', response.data)
+
+	def test_cannot_read_another_users_bill(self):
+		from .models import BillReminder
+		bill = BillReminder.objects.create(user=self.other, title='Ben bill', amount='100', due_date='2026-12-20')
+		response = self.client.get(f'/api/bills/{bill.id}/')
+		self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
 
 class AdminAccountTests(APITestCase):
@@ -255,6 +449,12 @@ class AdminAccountTests(APITestCase):
 
 		self.assertFalse(User.objects.filter(is_staff=True).exists())
 
+	@override_settings(ADMIN_EMAIL='boss@example.com', ADMIN_PASSWORD='123456789012')
+	def test_ensure_admin_rejects_weak_password(self):
+		with self.assertRaises(CommandError):
+			call_command('ensure_admin', verbosity=0)
+		self.assertFalse(User.objects.filter(email='boss@example.com').exists())
+
 	@override_settings(ADMIN_EMAIL='boss@example.com', ADMIN_PASSWORD='A-long-new-password-42')
 	def test_ensure_admin_creates_and_resets_admin(self):
 		User.objects.create_user(username='boss@example.com', email='boss@example.com', password='old-password-1')
@@ -263,4 +463,422 @@ class AdminAccountTests(APITestCase):
 
 		admin_user = User.objects.get(email='boss@example.com')
 		self.assertTrue(admin_user.is_staff)
+		self.assertTrue(admin_user.is_superuser)
 		self.assertTrue(admin_user.check_password('A-long-new-password-42'))
+
+	@override_settings(ADMIN_EMAIL='boss@example.com', ADMIN_PASSWORD='A-long-new-password-42')
+	def test_ensure_admin_turns_a_deactivated_main_admin_back_on(self):
+		User.objects.create_user(username='boss@example.com', email='boss@example.com', password='old-password-1', is_staff=True, is_active=False)
+
+		call_command('ensure_admin', verbosity=0)
+
+		self.assertTrue(User.objects.get(email='boss@example.com').is_active)
+
+
+@override_settings(
+	EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+	PASSWORD_RESET_EMAIL_ENABLED=True,
+	FRONTEND_URL='https://sinop.example',
+)
+class PasswordResetTests(APITestCase):
+	def setUp(self):
+		cache.clear()
+		self.user = User.objects.create_user(
+			username='maria@example.com',
+			email='maria@example.com',
+			password='OldSinopPass123!',
+		)
+
+	def test_request_sends_reset_link_to_existing_account(self):
+		response = self.client.post('/api/auth/password-reset/', {'email': 'Maria@Example.com'}, format='json')
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.assertEqual(len(mail.outbox), 1)
+		self.assertEqual(mail.outbox[0].to, ['maria@example.com'])
+		self.assertIn('https://sinop.example/reset-password?uid=', mail.outbox[0].body)
+
+	def test_request_gives_same_answer_for_unknown_email(self):
+		response = self.client.post('/api/auth/password-reset/', {'email': 'nobody@example.com'}, format='json')
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.assertEqual(len(mail.outbox), 0)
+
+	def test_request_skips_admin_accounts(self):
+		User.objects.create_user(username='boss@example.com', email='boss@example.com', password='x', is_staff=True)
+
+		response = self.client.post('/api/auth/password-reset/', {'email': 'boss@example.com'}, format='json')
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.assertEqual(len(mail.outbox), 0)
+
+	@override_settings(FRONTEND_URL='http://localhost:5173', DEBUG=False)
+	def test_request_refuses_localhost_links_on_live_site(self):
+		response = self.client.post('/api/auth/password-reset/', {'email': self.user.email}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+		self.assertEqual(len(mail.outbox), 0)
+
+	@override_settings(PASSWORD_RESET_EMAIL_ENABLED=False)
+	def test_request_says_when_email_is_not_set_up(self):
+		response = self.client.post('/api/auth/password-reset/', {'email': 'maria@example.com'}, format='json')
+
+		self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+		self.assertEqual(response.data['code'], 'email_not_configured')
+
+	def test_confirm_sets_new_password_and_signs_out(self):
+		Token.objects.create(user=self.user)
+		uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+		token = default_token_generator.make_token(self.user)
+
+		response = self.client.post(
+			'/api/auth/password-reset/confirm/',
+			{'uid': uid, 'token': token, 'new_password': 'NewSinopPass456!'},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.user.refresh_from_db()
+		self.assertTrue(self.user.check_password('NewSinopPass456!'))
+		self.assertFalse(Token.objects.filter(user=self.user).exists())
+
+	def test_confirm_link_works_only_once(self):
+		uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+		token = default_token_generator.make_token(self.user)
+		payload = {'uid': uid, 'token': token, 'new_password': 'NewSinopPass456!'}
+
+		self.client.post('/api/auth/password-reset/confirm/', payload, format='json')
+		response = self.client.post(
+			'/api/auth/password-reset/confirm/',
+			{**payload, 'new_password': 'AnotherPass789!'},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.user.refresh_from_db()
+		self.assertTrue(self.user.check_password('NewSinopPass456!'))
+
+	def test_confirm_rejects_bad_token(self):
+		uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+
+		response = self.client.post(
+			'/api/auth/password-reset/confirm/',
+			{'uid': uid, 'token': 'not-a-real-token', 'new_password': 'NewSinopPass456!'},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.user.refresh_from_db()
+		self.assertTrue(self.user.check_password('OldSinopPass123!'))
+
+	def test_confirm_rejects_weak_password(self):
+		uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+		token = default_token_generator.make_token(self.user)
+
+		response = self.client.post(
+			'/api/auth/password-reset/confirm/',
+			{'uid': uid, 'token': token, 'new_password': '12345'},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertIn('new_password', response.data)
+
+
+class AdminPageTests(APITestCase):
+	def setUp(self):
+		cache.clear()
+		self.admin = User.objects.create_user(username='boss@example.com', email='boss@example.com', password='SinopSecurePass123!', is_staff=True)
+		self.user = User.objects.create_user(username='dina@example.com', email='dina@example.com', password='SinopSecurePass123!')
+		self.admin_token = Token.objects.create(user=self.admin)
+		self.user_token = Token.objects.create(user=self.user)
+
+	def tearDown(self):
+		cache.clear()
+
+	def as_admin(self):
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {self.admin_token.key}')
+
+	def as_user(self):
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {self.user_token.key}')
+
+	def test_admin_creates_default_category_that_users_can_see_but_not_change(self):
+		self.as_admin()
+		response = self.client.post('/api/admin/categories/', {'name': 'Tuition', 'category_type': 'expense', 'color': '#123456', 'icon': 'book'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+		category = Category.objects.get(id=response.data['id'])
+		self.assertIsNone(category.user)
+		self.assertTrue(category.is_default)
+		self.assertEqual(category.color, '#123456')
+
+		self.as_user()
+		listed = self.client.get('/api/categories/')
+		names = [item['name'] for item in (listed.data['results'] if isinstance(listed.data, dict) else listed.data)]
+		self.assertIn('Tuition', names)
+		self.assertEqual(self.client.patch(f'/api/categories/{category.id}/', {'name': 'Mine'}, format='json').status_code, status.HTTP_404_NOT_FOUND)
+		self.assertEqual(self.client.delete(f'/api/categories/{category.id}/').status_code, status.HTTP_404_NOT_FOUND)
+
+	def test_regular_user_cannot_use_admin_endpoints(self):
+		self.as_user()
+		self.assertEqual(self.client.post('/api/admin/categories/', {'name': 'X'}, format='json').status_code, status.HTTP_403_FORBIDDEN)
+		self.assertEqual(self.client.post('/api/admin/notifications/broadcast/', {'notification_type': 'system', 'title': 'Hi', 'message': 'Hello'}, format='json').status_code, status.HTTP_403_FORBIDDEN)
+		self.assertEqual(self.client.get('/api/admin/feedback/').status_code, status.HTTP_403_FORBIDDEN)
+
+	def test_broadcast_reaches_every_regular_user(self):
+		User.objects.create_user(username='gone@example.com', email='gone@example.com', password='x', is_active=False)
+		self.as_admin()
+		response = self.client.post('/api/admin/notifications/broadcast/', {'notification_type': 'system', 'title': 'Maintenance', 'message': 'Saturday night'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+		self.assertEqual(response.data['sent_to'], 1)
+		self.assertEqual(Notification.objects.filter(user=self.user, notification_type='system', title='Maintenance').count(), 1)
+		self.assertFalse(Notification.objects.filter(user=self.admin).exists())
+
+		bad = self.client.post('/api/admin/notifications/broadcast/', {'notification_type': 'System Announcement', 'title': 'x', 'message': 'y'}, format='json')
+		self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+
+	def test_anyone_can_send_feedback_and_admin_can_resolve_it(self):
+		response = self.client.post('/api/feedback/', {'email': 'guest@example.com', 'message': 'The export button is missing.'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+		feedback = Feedback.objects.get()
+		self.assertIsNone(feedback.user)
+
+		too_short = self.client.post('/api/feedback/', {'email': 'guest@example.com', 'message': 'hi'}, format='json')
+		self.assertEqual(too_short.status_code, status.HTTP_400_BAD_REQUEST)
+
+		self.as_admin()
+		resolved = self.client.patch(f'/api/admin/feedback/{feedback.id}/', {'status': 'resolved'}, format='json')
+		self.assertEqual(resolved.status_code, status.HTTP_200_OK)
+		feedback.refresh_from_db()
+		self.assertEqual(feedback.status, 'resolved')
+		self.assertEqual(self.client.patch(f'/api/admin/feedback/{feedback.id}/', {'status': 'deleted'}, format='json').status_code, status.HTTP_400_BAD_REQUEST)
+
+	def test_logins_are_recorded_in_security_logs(self):
+		self.client.post('/api/auth/login/', {'email': 'dina@example.com', 'password': 'wrong-password'}, format='json')
+		self.client.post('/api/auth/login/', {'email': 'dina@example.com', 'password': 'SinopSecurePass123!'}, format='json')
+		self.client.post('/api/auth/login/', {'email': 'boss@example.com', 'password': 'SinopSecurePass123!'}, format='json')
+
+		self.assertTrue(SecurityLog.objects.filter(status='failed', title__contains='dina@example.com').exists())
+		self.assertTrue(SecurityLog.objects.filter(status='success', user=self.user, title='Login').exists())
+		self.assertTrue(SecurityLog.objects.filter(status='success', user=self.admin, title='Admin login').exists())
+		self.assertFalse(SecurityLog.objects.filter(title__contains='SinopSecurePass123').exists())
+
+	def test_admin_summary_lists_default_categories_only(self):
+		Category.objects.create(user=None, name='Shared', is_default=True)
+		Category.objects.create(user=self.user, name='Private')
+		self.as_admin()
+		response = self.client.get('/api/admin/dashboard/')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		names = [item['name'] for item in response.data['categories']]
+		self.assertIn('Shared', names)
+		self.assertNotIn('Private', names)
+
+
+class AutomationTests(APITestCase):
+	def setUp(self):
+		from datetime import date
+
+		self.today = date.today()
+		self.user = User.objects.create_user(username='elsa@example.com', email='elsa@example.com', password='SinopSecurePass123!')
+		self.token = Token.objects.create(user=self.user)
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {self.token.key}')
+		self.wallet = FinancialAccount.objects.create(user=self.user, name='Wallet', account_type='wallet', balance='1000')
+		self.food = Category.objects.create(user=self.user, name='Food', category_type='expense')
+
+	def test_due_recurring_transactions_are_added_once(self):
+		from datetime import timedelta
+
+		start = self.today - timedelta(days=15)
+		response = self.client.post(
+			'/api/recurring-transactions/',
+			{'account': self.wallet.id, 'category': self.food.id, 'title': 'Groceries', 'amount': '100', 'transaction_type': 'expense', 'frequency': 'weekly', 'start_date': start.isoformat()},
+			format='json',
+		)
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+		self.client.get('/api/dashboard/')
+		self.client.get('/api/dashboard/')
+
+		generated = Transaction.objects.filter(user=self.user, is_auto_generated=True)
+		self.assertEqual(generated.count(), 3)
+		self.wallet.refresh_from_db()
+		self.assertEqual(str(self.wallet.balance), '700.00')
+		template = RecurringTransaction.objects.get()
+		self.assertGreater(template.next_run_date, self.today)
+
+	def test_bill_reminder_and_mark_paid(self):
+		from datetime import timedelta
+
+		bill = BillReminder.objects.create(user=self.user, title='Internet', amount='1500', due_date=self.today + timedelta(days=2), reminder_days_before=3)
+		self.client.get('/api/notifications/')
+		self.client.get('/api/notifications/')
+		self.assertEqual(Notification.objects.filter(user=self.user, notification_type='bill').count(), 1)
+
+		response = self.client.post(f'/api/bills/{bill.id}/mark_paid/')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		bill.refresh_from_db()
+		self.assertGreater(bill.due_date, self.today + timedelta(days=20))
+
+	def test_budget_alert_when_spending_passes_threshold(self):
+		Budget.objects.create(user=self.user, category=self.food, month=self.today.replace(day=1), amount='1000', alert_threshold=80)
+		Transaction.objects.create(user=self.user, account=self.wallet, category=self.food, amount='850', transaction_type='expense', transaction_date=self.today)
+		self.client.get('/api/notifications/')
+		self.assertEqual(Notification.objects.filter(user=self.user, notification_type='budget', title__startswith='Budget alert').count(), 1)
+		listed = self.client.get('/api/budgets/').data
+		self.assertEqual(listed[0]['spent'], '850.00')
+
+		Transaction.objects.create(user=self.user, account=self.wallet, category=self.food, amount='200', transaction_type='expense', transaction_date=self.today)
+		self.client.get('/api/notifications/')
+		self.assertTrue(Notification.objects.filter(user=self.user, notification_type='budget', title__startswith='Over budget').exists())
+
+	def test_mark_all_notifications_read(self):
+		Notification.objects.create(user=self.user, title='A', message='a', notification_type='system')
+		Notification.objects.create(user=self.user, title='B', message='b', notification_type='system')
+		response = self.client.post('/api/notifications/mark_all_read/')
+		self.assertEqual(response.data['updated'], 2)
+		self.assertFalse(Notification.objects.filter(user=self.user, is_read=False).exists())
+
+
+class AccountDeleteTests(APITestCase):
+	def setUp(self):
+		self.user = User.objects.create_user(username='fe@example.com', email='fe@example.com', password='SinopSecurePass123!')
+		token = Token.objects.create(user=self.user)
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
+
+	def test_account_with_transactions_cannot_be_deleted_but_can_be_hidden(self):
+		from datetime import date
+
+		used = FinancialAccount.objects.create(user=self.user, name='Wallet', account_type='wallet', balance='100')
+		Transaction.objects.create(user=self.user, account=used, amount='10', transaction_type='expense', transaction_date=date.today())
+		response = self.client.delete(f'/api/accounts/{used.id}/')
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertEqual(response.data['code'], 'account_in_use')
+		self.assertTrue(Transaction.objects.filter(account=used).exists())
+
+		hidden = self.client.patch(f'/api/accounts/{used.id}/', {'is_active': False}, format='json')
+		self.assertEqual(hidden.status_code, status.HTTP_200_OK)
+
+		empty = FinancialAccount.objects.create(user=self.user, name='Old', account_type='cash', balance='0')
+		self.assertEqual(self.client.delete(f'/api/accounts/{empty.id}/').status_code, status.HTTP_204_NO_CONTENT)
+
+
+class DeployReadinessTests(APITestCase):
+	def test_admin_static_files_are_served_after_collectstatic(self):
+		import tempfile
+		from django.core.management import call_command
+		from django.test import override_settings
+
+		with tempfile.TemporaryDirectory() as static_root:
+			with override_settings(STATIC_ROOT=static_root):
+				call_command('collectstatic', interactive=False, verbosity=0)
+				response = self.client.get('/static/admin/css/base.css')
+				self.assertEqual(response.status_code, 200)
+				missing = self.client.get('/static/../config/settings.py')
+				self.assertIn(missing.status_code, (400, 404))
+
+	def test_health_check_answers(self):
+		response = self.client.get('/api/health/')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+
+class AdminAccountManagementTests(APITestCase):
+	def setUp(self):
+		cache.clear()
+		self.owner = User.objects.create_user(username='owner@example.com', email='owner@example.com', password='SinopSecurePass123!', is_staff=True, is_superuser=True)
+		self.helper = User.objects.create_user(username='helper@example.com', email='helper@example.com', password='SinopSecurePass123!', is_staff=True)
+		self.member = User.objects.create_user(username='member@example.com', email='member@example.com', password='SinopSecurePass123!')
+		self.owner_token = Token.objects.create(user=self.owner)
+		self.helper_token = Token.objects.create(user=self.helper)
+		self.member_token = Token.objects.create(user=self.member)
+
+	def tearDown(self):
+		cache.clear()
+
+	def sign_in(self, token):
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
+
+	def test_superuser_lists_only_admin_accounts(self):
+		self.sign_in(self.owner_token)
+		response = self.client.get('/api/admin/accounts/')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		emails = [row['email'] for row in response.data]
+		self.assertEqual(emails, ['owner@example.com', 'helper@example.com'])
+
+	def test_only_superuser_can_manage_admin_accounts(self):
+		for token in (self.helper_token, self.member_token):
+			self.sign_in(token)
+			self.assertEqual(self.client.get('/api/admin/accounts/').status_code, status.HTTP_403_FORBIDDEN)
+			response = self.client.post('/api/admin/accounts/', {'email': 'new@example.com', 'full_name': 'New', 'password': 'Another-strong-pass-77'}, format='json')
+			self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+			response = self.client.post(f'/api/admin/accounts/{self.owner.id}/set-password/', {'password': 'Another-strong-pass-77'}, format='json')
+			self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+		self.assertFalse(User.objects.filter(email='new@example.com').exists())
+		self.assertTrue(User.objects.get(pk=self.owner.pk).check_password('SinopSecurePass123!'))
+
+	def test_superuser_creates_admin_who_can_sign_in(self):
+		self.sign_in(self.owner_token)
+		response = self.client.post('/api/admin/accounts/', {'email': 'New.Admin@Example.com', 'full_name': 'New Admin', 'password': 'Another-strong-pass-77'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+		created = User.objects.get(email='new.admin@example.com')
+		self.assertTrue(created.is_staff)
+		self.assertFalse(created.is_superuser)
+		self.assertTrue(SecurityLog.objects.filter(title__contains='Admin account created').exists())
+
+		self.client.credentials()
+		login = self.client.post('/api/auth/login/', {'email': 'new.admin@example.com', 'password': 'Another-strong-pass-77'}, format='json')
+		self.assertEqual(login.status_code, status.HTTP_200_OK)
+		self.assertTrue(login.data['user']['is_staff'])
+
+	def test_create_rejects_weak_password_and_taken_email(self):
+		self.sign_in(self.owner_token)
+		weak = self.client.post('/api/admin/accounts/', {'email': 'x@example.com', 'full_name': 'X', 'password': '12345678'}, format='json')
+		self.assertEqual(weak.status_code, status.HTTP_400_BAD_REQUEST)
+		taken = self.client.post('/api/admin/accounts/', {'email': 'member@example.com', 'full_name': 'X', 'password': 'Another-strong-pass-77'}, format='json')
+		self.assertEqual(taken.status_code, status.HTTP_400_BAD_REQUEST)
+
+	def test_superuser_resets_forgotten_admin_password_and_signs_them_out(self):
+		self.sign_in(self.owner_token)
+		response = self.client.post(f'/api/admin/accounts/{self.helper.id}/set-password/', {'password': 'Brand-new-pass-2026'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.helper.refresh_from_db()
+		self.assertTrue(self.helper.check_password('Brand-new-pass-2026'))
+		self.assertFalse(Token.objects.filter(user=self.helper).exists())
+		self.assertTrue(SecurityLog.objects.filter(title='Admin password reset: helper@example.com').exists())
+
+	def test_reset_only_reaches_admin_accounts(self):
+		self.sign_in(self.owner_token)
+		response = self.client.post(f'/api/admin/accounts/{self.member.id}/set-password/', {'password': 'Brand-new-pass-2026'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+	def test_superuser_turns_admin_off_and_on_but_not_self(self):
+		self.sign_in(self.owner_token)
+		off = self.client.patch(f'/api/admin/accounts/{self.helper.id}/', {'is_active': False}, format='json')
+		self.assertEqual(off.status_code, status.HTTP_200_OK)
+		self.helper.refresh_from_db()
+		self.assertFalse(self.helper.is_active)
+		self.assertFalse(Token.objects.filter(user=self.helper).exists())
+
+		on = self.client.patch(f'/api/admin/accounts/{self.helper.id}/', {'is_active': True}, format='json')
+		self.assertEqual(on.status_code, status.HTTP_200_OK)
+
+		self_off = self.client.patch(f'/api/admin/accounts/{self.owner.id}/', {'is_active': False}, format='json')
+		self.assertEqual(self_off.status_code, status.HTTP_400_BAD_REQUEST)
+		self.owner.refresh_from_db()
+		self.assertTrue(self.owner.is_active)
+
+	def test_admin_changes_own_password_with_current_one(self):
+		self.sign_in(self.helper_token)
+		wrong = self.client.post('/api/admin/me/password/', {'current_password': 'nope', 'new_password': 'Brand-new-pass-2026'}, format='json')
+		self.assertEqual(wrong.status_code, status.HTTP_400_BAD_REQUEST)
+		right = self.client.post('/api/admin/me/password/', {'current_password': 'SinopSecurePass123!', 'new_password': 'Brand-new-pass-2026'}, format='json')
+		self.assertEqual(right.status_code, status.HTTP_200_OK)
+		self.helper.refresh_from_db()
+		self.assertTrue(self.helper.check_password('Brand-new-pass-2026'))
+
+	def test_regular_user_cannot_use_admin_password_change(self):
+		self.sign_in(self.member_token)
+		response = self.client.post('/api/admin/me/password/', {'current_password': 'SinopSecurePass123!', 'new_password': 'Brand-new-pass-2026'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+	def test_me_reports_superuser(self):
+		self.sign_in(self.owner_token)
+		response = self.client.get('/api/auth/me/')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.assertTrue(response.data['user']['is_superuser'])

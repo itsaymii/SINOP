@@ -1,17 +1,22 @@
 import { useEffect, useState } from 'react'
 
 import { fetchDashboardSummary } from '../lib/finance'
+import { useLanguage } from '../i18n/LanguageContext'
+import { useCurrency } from '../lib/currency'
+import { formatMoney } from '../lib/money'
 
-function formatCurrency(value) {
-  const amount = Number(value || 0)
-  return new Intl.NumberFormat('en-PH', {
-    style: 'currency',
-    currency: 'PHP',
-    maximumFractionDigits: 0,
-  }).format(amount)
+
+// The backend sends these fixed English labels for the monthly comparison.
+const COMPARISON_LABEL_KEYS = {
+  Income: 'app.insights.comparisonIncome',
+  Expenses: 'app.insights.comparisonExpenses',
+  Savings: 'app.insights.comparisonSavings',
 }
 
 function ComparisonBars({ items }) {
+  const { t } = useLanguage()
+  const currency = useCurrency()
+  const formatCurrency = (value) => formatMoney(value, currency, { maximumFractionDigits: 0 })
   const maxValue = Math.max(...items.map((item) => Number(item.value || 0)), 1)
   const colors = ['#22d3ee', '#0f172a', '#10b981']
 
@@ -19,7 +24,7 @@ function ComparisonBars({ items }) {
     <div className="grid gap-4 md:grid-cols-3">
       {items.map((item, index) => (
         <article key={item.label} className="rounded-[1.8rem] border border-slate-200/80 bg-white/92 p-5 shadow-[0_16px_35px_rgba(15,23,42,0.05)]">
-          <p className="text-xs uppercase tracking-[0.22em] text-slate-500">{item.label}</p>
+          <p className="text-xs uppercase tracking-[0.22em] text-slate-500">{COMPARISON_LABEL_KEYS[item.label] ? t(COMPARISON_LABEL_KEYS[item.label]) : item.label}</p>
           <div className="mt-5 flex h-40 items-end rounded-[1.4rem] bg-slate-50/90 p-4">
             <div
               className="w-full rounded-2xl transition-all duration-500"
@@ -37,6 +42,9 @@ function ComparisonBars({ items }) {
 }
 
 function SpendingTrend({ items }) {
+  const { t } = useLanguage()
+  const currency = useCurrency()
+  const formatCurrency = (value) => formatMoney(value, currency, { maximumFractionDigits: 0 })
   const points = items.map((item) => Number(item.total || 0))
   const max = Math.max(...points, 1)
   const width = 640
@@ -54,10 +62,10 @@ function SpendingTrend({ items }) {
     <section className="rounded-4xl border border-slate-200/80 bg-white/92 p-6 shadow-[0_18px_40px_rgba(15,23,42,0.05)]">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs uppercase tracking-[0.24em] text-slate-500">Spending trend</p>
-          <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950">Expense flow over time</h2>
+          <p className="text-xs uppercase tracking-[0.24em] text-slate-500">{t('app.insights.trendEyebrow')}</p>
+          <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950">{t('app.insights.trendTitle')}</h2>
         </div>
-        <p className="max-w-lg text-sm leading-7 text-slate-500">Follow how your expenses are changing across the months you have already logged.</p>
+        <p className="max-w-lg text-sm leading-7 text-slate-500">{t('app.insights.trendHint')}</p>
       </div>
 
       {items.length ? (
@@ -88,7 +96,7 @@ function SpendingTrend({ items }) {
         </>
       ) : (
         <div className="mt-6 rounded-[1.6rem] border border-dashed border-slate-300 bg-slate-50/85 p-6 text-sm leading-7 text-slate-500">
-          No expense trend yet. Start logging expenses to generate a monthly graph.
+          {t('app.insights.trendEmpty')}
         </div>
       )}
     </section>
@@ -96,13 +104,16 @@ function SpendingTrend({ items }) {
 }
 
 function CategoryBreakdown({ items }) {
+  const { t } = useLanguage()
+  const currency = useCurrency()
+  const formatCurrency = (value) => formatMoney(value, currency, { maximumFractionDigits: 0 })
   const maxValue = Math.max(...items.map((item) => Number(item.total || 0)), 1)
 
   return (
     <section className="rounded-4xl border border-slate-200/80 bg-white/92 p-6 shadow-[0_18px_40px_rgba(15,23,42,0.05)]">
       <div>
-        <p className="text-xs uppercase tracking-[0.24em] text-slate-500">Category breakdown</p>
-        <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950">Where your expenses go</h2>
+        <p className="text-xs uppercase tracking-[0.24em] text-slate-500">{t('app.insights.breakdownEyebrow')}</p>
+        <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950">{t('app.insights.breakdownTitle')}</h2>
       </div>
 
       {items.length ? (
@@ -130,7 +141,7 @@ function CategoryBreakdown({ items }) {
         </div>
       ) : (
         <div className="mt-6 rounded-[1.6rem] border border-dashed border-slate-300 bg-slate-50/85 p-6 text-sm leading-7 text-slate-500">
-          No category expense data yet. Add expense transactions with categories to populate this chart.
+          {t('app.insights.breakdownEmpty')}
         </div>
       )}
     </section>
@@ -138,6 +149,7 @@ function CategoryBreakdown({ items }) {
 }
 
 export function InsightsPage({ authToken }) {
+  const { t } = useLanguage()
   const [dashboard, setDashboard] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -171,7 +183,7 @@ export function InsightsPage({ authToken }) {
   }, [authToken])
 
   if (loading) {
-    return <section className="rounded-4xl border border-slate-200/80 bg-white/80 p-8 text-slate-600">Loading insights...</section>
+    return <section className="rounded-4xl border border-slate-200/80 bg-white/80 p-8 text-slate-600">{t('app.insights.loading')}</section>
   }
 
   if (error) {
@@ -183,10 +195,10 @@ export function InsightsPage({ authToken }) {
   return (
     <section className="space-y-8">
       <div>
-        <p className="text-xs font-black uppercase tracking-[0.28em] text-cyan-700">Insights</p>
-        <h1 className="mt-4 text-4xl font-black tracking-tight text-slate-950 sm:text-5xl">Your finance graphs and trends</h1>
+        <p className="text-xs font-black uppercase tracking-[0.28em] text-cyan-700">{t('app.insights.eyebrow')}</p>
+        <h1 className="mt-4 text-4xl font-black tracking-tight text-slate-950 sm:text-5xl">{t('app.insights.title')}</h1>
         <p className="mt-5 max-w-3xl text-base leading-8 text-slate-600">
-          This page turns your encoded transactions into visual summaries so you can track income, expenses, savings, and category movement faster.
+          {t('app.insights.intro')}
         </p>
       </div>
 

@@ -6,7 +6,11 @@ async function parseResponse(response) {
 
   if (!response.ok) {
     const detail = payload?.detail || Object.values(payload || {}).flat().find(Boolean) || 'Something went wrong.'
-    throw new Error(detail)
+    const error = new Error(detail)
+    error.status = response.status
+    error.code = payload?.code
+    error.payload = payload
+    throw error
   }
 
   return payload
@@ -65,11 +69,8 @@ export function updateTransaction(token, id, payload) {
   return request(token, `/transactions/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
 }
 
-export async function deleteTransaction(token, id) {
-  await fetch(`${API_BASE}/transactions/${id}/`, {
-    method: 'DELETE',
-    headers: authHeaders(token),
-  })
+export function deleteTransaction(token, id) {
+  return request(token, `/transactions/${id}/`, { method: 'DELETE' })
 }
 
 export function fetchCategories(token) {
@@ -84,11 +85,8 @@ export function updateCategory(token, id, payload) {
   return request(token, `/categories/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
 }
 
-export async function deleteCategory(token, id) {
-  await fetch(`${API_BASE}/categories/${id}/`, {
-    method: 'DELETE',
-    headers: authHeaders(token),
-  })
+export function deleteCategory(token, id) {
+  return request(token, `/categories/${id}/`, { method: 'DELETE' })
 }
 
 export function fetchAccounts(token) {
@@ -103,11 +101,8 @@ export function updateAccount(token, id, payload) {
   return request(token, `/accounts/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
 }
 
-export async function deleteAccount(token, id) {
-  await fetch(`${API_BASE}/accounts/${id}/`, {
-    method: 'DELETE',
-    headers: authHeaders(token),
-  })
+export function deleteAccount(token, id) {
+  return request(token, `/accounts/${id}/`, { method: 'DELETE' })
 }
 
 export function fetchBudgets(token) {
@@ -142,6 +137,58 @@ export function updateBill(token, id, payload) {
   return request(token, `/bills/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
 }
 
+export function deleteBudget(token, id) {
+  return request(token, `/budgets/${id}/`, { method: 'DELETE' })
+}
+
+export function updateGoal(token, id, payload) {
+  return request(token, `/goals/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
+}
+
+export function deleteGoal(token, id) {
+  return request(token, `/goals/${id}/`, { method: 'DELETE' })
+}
+
+export function deleteBill(token, id) {
+  return request(token, `/bills/${id}/`, { method: 'DELETE' })
+}
+
+export function markBillPaid(token, id) {
+  return request(token, `/bills/${id}/mark_paid/`, { method: 'POST' })
+}
+
+export function fetchIncomeSources(token) {
+  return request(token, '/income-sources/')
+}
+
+export function createIncomeSource(token, payload) {
+  return request(token, '/income-sources/', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export function updateIncomeSource(token, id, payload) {
+  return request(token, `/income-sources/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
+}
+
+export function deleteIncomeSource(token, id) {
+  return request(token, `/income-sources/${id}/`, { method: 'DELETE' })
+}
+
+export function fetchRecurringTransactions(token) {
+  return request(token, '/recurring-transactions/')
+}
+
+export function createRecurringTransaction(token, payload) {
+  return request(token, '/recurring-transactions/', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export function updateRecurringTransaction(token, id, payload) {
+  return request(token, `/recurring-transactions/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
+}
+
+export function deleteRecurringTransaction(token, id) {
+  return request(token, `/recurring-transactions/${id}/`, { method: 'DELETE' })
+}
+
 export function fetchSettings(token) {
   return request(token, '/settings/')
 }
@@ -154,38 +201,70 @@ export function fetchNotifications(token) {
   return request(token, '/notifications/')
 }
 
-export function createNotification(token, payload) {
-  return request(token, '/notifications/', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  })
-}
-
 export function markNotificationRead(token, id) {
   return request(token, `/notifications/${id}/mark_read/`, { method: 'POST' })
 }
 
+export function markAllNotificationsRead(token) {
+  return request(token, '/notifications/mark_all_read/', { method: 'POST' })
+}
+
 // --- ADMIN ENDPOINTS ---
-export function fetchAdminUsers(token) {
-  return request(token, '/admin/users/')
+
+export function createAdminCategory(token, payload) {
+  return request(token, '/admin/categories/', { method: 'POST', body: JSON.stringify(payload) })
 }
 
-export function fetchAdminTransactions(token) {
-  return request(token, '/admin/transactions/')
+export function updateAdminCategory(token, id, payload) {
+  return request(token, `/admin/categories/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
 }
 
-export function fetchAdminCategories(token) {
-  return request(token, '/admin/categories/')
+export function deleteAdminCategory(token, id) {
+  return request(token, `/admin/categories/${id}/`, { method: 'DELETE' })
 }
 
-export function fetchAdminBudgets(token) {
-  return request(token, '/admin/budgets/')
+export function broadcastNotification(token, payload) {
+  return request(token, '/admin/notifications/broadcast/', { method: 'POST', body: JSON.stringify(payload) })
 }
 
-export function fetchAdminFeedback(token) {
-  return request(token, '/admin/feedback/')
+export function updateFeedbackStatus(token, id, status) {
+  return request(token, `/admin/feedback/${id}/`, { method: 'PATCH', body: JSON.stringify({ status }) })
 }
 
-export function fetchAdminLogs(token) {
-  return request(token, '/admin/logs/')
+// --- PUBLIC ---
+export async function submitFeedback(payload, token) {
+  const response = await fetch(`${API_BASE}/feedback/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Token ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  })
+
+  return parseResponse(response)
+}
+
+// --- ADMIN ACCOUNTS (superuser only) ---
+export function fetchAdminAccounts(token) {
+  return request(token, '/admin/accounts/')
+}
+
+export function createAdminAccount(token, payload) {
+  return request(token, '/admin/accounts/', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export function setAdminAccountActive(token, id, isActive) {
+  return request(token, `/admin/accounts/${id}/`, { method: 'PATCH', body: JSON.stringify({ is_active: isActive }) })
+}
+
+export function resetAdminPassword(token, id, password) {
+  return request(token, `/admin/accounts/${id}/set-password/`, { method: 'POST', body: JSON.stringify({ password }) })
+}
+
+export function changeOwnAdminPassword(token, currentPassword, newPassword) {
+  return request(token, '/admin/me/password/', {
+    method: 'POST',
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  })
 }

@@ -2,11 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 
 import { Shell } from './components/Shell'
+import { CurrencyProvider } from './lib/currency'
+import { useLanguage } from './i18n/LanguageContext'
 import { fetchCurrentUser, loginAccount, logoutAccount, registerAccount, updateProfile } from './lib/auth'
 import { AboutPage } from './pages/AboutPage'
+import { ContactPage } from './pages/ContactPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { HomePage } from './pages/HomePage'
 import { InsightsPage } from './pages/InsightsPage'
+import { PlanningPage } from './pages/PlanningPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { TransactionsPage } from './pages/TransactionsPage'
 import { AdminDashboardPage } from './pages/AdminDashboardPage'
@@ -44,6 +49,7 @@ function AdminProtectedRoute({ children, authReady, isAuthenticated, currentUser
 function App() {
   const location = useLocation()
   const navigate = useNavigate()
+  const { t } = useLanguage()
   const [authToken, setAuthToken] = useState(() => window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || '')
   const [currentUser, setCurrentUser] = useState(() => {
     const storedUser = window.localStorage.getItem(AUTH_USER_STORAGE_KEY)
@@ -63,12 +69,12 @@ function App() {
   const isAuthenticated = Boolean(authToken)
 
   const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search])
-  const authModalMode = ['login', 'register'].includes(searchParams.get('auth'))
+  const authModalMode = ['login', 'register', 'forgot'].includes(searchParams.get('auth'))
     ? searchParams.get('auth')
     : null
   const redirectTo = searchParams.get('redirect') || '/dashboard'
   const registeredNotice = searchParams.get('registered') === '1'
-    ? 'Account created successfully. Log in with your credentials to open your dashboard.'
+    ? t('auth.registeredNotice')
     : ''
   const authInitialEmail = searchParams.get('email') || ''
 
@@ -118,7 +124,7 @@ function App() {
 
   useEffect(() => {
     function handleOpenAuth(event) {
-      openAuthModal(event.detail === 'login' ? 'login' : 'register')
+      openAuthModal(['login', 'forgot'].includes(event.detail) ? event.detail : 'register')
     }
 
     window.addEventListener('sinop:open-auth', handleOpenAuth)
@@ -163,7 +169,11 @@ function App() {
       return
     }
 
-    openAuthModal(authModalMode === 'login' ? 'register' : 'login', redirectTo)
+    openAuthModal(authModalMode === 'login' ? 'register' : 'login', redirectTo, { registered: '', email: '' })
+  }
+
+  function changeAuthMode(mode, email = '') {
+    openAuthModal(mode, redirectTo, { registered: '', email })
   }
 
   async function handleAuthenticate({ mode, email, fullName, password, monthlyBudgetGoal }) {
@@ -219,7 +229,7 @@ function App() {
 
   async function handleProfileUpdate(profileUpdates) {
     if (!authToken) {
-      throw new Error('You must be logged in to update your profile.')
+      throw new Error(t('auth.profileLoginRequired'))
     }
 
     const response = await updateProfile(authToken, profileUpdates)
@@ -248,57 +258,71 @@ function App() {
   }
 
   return (
-    <Shell
-      isAuthenticated={isAuthenticated}
-      currentUser={currentUser}
-      onLogout={handleLogout}
-      authModalMode={authModalMode}
-      onOpenAuthModal={openAuthModal}
-      onCloseAuthModal={closeAuthModal}
-      onAuthenticate={handleAuthenticate}
-      onSwitchAuthMode={switchAuthMode}
-      authModalSuccessMessage={registeredNotice}
-      authModalInitialEmail={authInitialEmail}
-    >
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
-              <DashboardPage authToken={authToken} currentUser={currentUser} onUpdateProfile={handleProfileUpdate} />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/transactions"
-          element={
-            <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
-              <TransactionsPage authToken={authToken} />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/insights"
-          element={
-            <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
-              <InsightsPage authToken={authToken} />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/settings"
-          element={
-            <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
-              <SettingsPage authToken={authToken} currentUser={currentUser} onUpdateProfile={handleProfileUpdate} />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="/about" element={<AboutPage />} />
-        <Route path="/login" element={<Navigate to="/?auth=login" replace />} />
-        <Route path="/register" element={<Navigate to="/?auth=register" replace />} />
-      </Routes>
-    </Shell>
+    <CurrencyProvider authToken={authToken}>
+      <Shell
+        authToken={authToken}
+        isAuthenticated={isAuthenticated}
+        currentUser={currentUser}
+        onLogout={handleLogout}
+        authModalMode={authModalMode}
+        onOpenAuthModal={openAuthModal}
+        onCloseAuthModal={closeAuthModal}
+        onAuthenticate={handleAuthenticate}
+        onSwitchAuthMode={switchAuthMode}
+        onChangeAuthMode={changeAuthMode}
+        authModalSuccessMessage={registeredNotice}
+        authModalInitialEmail={authInitialEmail}
+      >
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
+                <DashboardPage authToken={authToken} currentUser={currentUser} onUpdateProfile={handleProfileUpdate} />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/transactions"
+            element={
+              <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
+                <TransactionsPage authToken={authToken} />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/planning"
+            element={
+              <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
+                <PlanningPage authToken={authToken} />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/insights"
+            element={
+              <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
+                <InsightsPage authToken={authToken} />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
+                <SettingsPage authToken={authToken} currentUser={currentUser} onUpdateProfile={handleProfileUpdate} />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/contact" element={<ContactPage authToken={authToken} currentUser={currentUser} />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/login" element={<Navigate to="/?auth=login" replace />} />
+          <Route path="/register" element={<Navigate to="/?auth=register" replace />} />
+        </Routes>
+      </Shell>
+    </CurrencyProvider>
   )
 }
 
