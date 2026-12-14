@@ -1,7 +1,6 @@
-from datetime import date, timedelta
+from datetime import date
 import ipaddress
 from urllib.parse import urlparse
-from decimal import Decimal
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.tokens import default_token_generator
@@ -9,8 +8,7 @@ from django.core.cache import cache
 from django.core.mail import send_mail
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
-from django.db.models import DecimalField, Q, Sum, Value
-from django.db.models.functions import Coalesce, TruncMonth
+from django.db.models import Q
 from rest_framework import permissions, status, viewsets
 from .authentication import ExpiringTokenAuthentication, issue_token
 from rest_framework.authtoken.models import Token
@@ -34,7 +32,6 @@ from .models import (
     RecurringTransaction,
     SavingsGoal,
     Transaction,
-    UserSettings,
 )
 from .serializers import (
     AdminBroadcastSerializer,
@@ -60,7 +57,7 @@ from .serializers import (
     UserSettingsSerializer,
 )
 from .automation import next_date, process_due_items
-from .services import bootstrap_user_data, ensure_profile, ensure_settings, first_day_of_month
+from .services import bootstrap_user_data, ensure_settings
 
 User = get_user_model()
 
@@ -482,120 +479,6 @@ class UserSettingsView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response({'settings': serializer.data})
-
-
-class AdminDashboardView(APIView):
-    authentication_classes = [ExpiringTokenAuthentication]
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request):
-        # Check if user is staff
-        if not request.user.is_staff:
-            return Response(
-                {'detail': 'Only staff members can access the admin dashboard.'},
-                status=status.HTTP_403_FORBIDDEN
-            )
-
-        # Get all users count
-        total_users = User.objects.count()
-        
-        # Get active users (users with transactions in last 30 days)
-        thirty_days_ago = date.today() - timedelta(days=30)
-        active_users = User.objects.filter(
-            transactions__transaction_date__gte=thirty_days_ago
-        ).distinct().count()
-        
-        # Get total budgets
-        total_budgets = Budget.objects.count()
-        
-        # Get total transactions
-        total_transactions = Transaction.objects.count()
-        
-        # Get all users with their data
-        users = User.objects.prefetch_related('financial_accounts', 'transactions', 'budgets').all()
-        users_data = []
-        for user in users:
-            profile = ensure_profile(user)
-            try:
-                total_balance = sum(
-                    acc.balance for acc in user.financial_accounts.filter(is_active=True)
-                )
-            except:
-                total_balance = 0
-                
-            users_data.append({
-                'id': user.id,
-                'email': user.email,
-                'full_name': profile.full_name,
-                'date_joined': user.date_joined,
-                'transactions_count': user.transactions.count(),
-                'budgets_count': user.budgets.count(),
-                'total_balance': str(total_balance),
-            })
-        
-        # Get recent transactions across all users
-        recent_transactions = Transaction.objects.select_related(
-            'user', 'category'
-        ).order_by('-transaction_date')[:20]
-        
-        transactions_data = []
-        for tx in recent_transactions:
-            transactions_data.append({
-                'id': tx.id,
-                'user': tx.user.email,
-                'type': 'Income' if tx.transaction_type == 'income' else 'Expense',
-                'category': tx.category.name if tx.category else 'Uncategorized',
-                'amount': str(tx.amount),
-                'date': tx.transaction_date.isoformat(),
-            })
-        
-        # Get all categories
-        categories = Category.objects.all()
-        categories_data = []
-        for cat in categories:
-            transaction_count = Transaction.objects.filter(category=cat).count()
-            categories_data.append({
-                'id': cat.id,
-                'name': cat.name,
-                'type': cat.category_type,
-                'total': transaction_count,
-            })
-        
-        # Get all budgets with progress
-        budgets = Budget.objects.select_related('user', 'category').all()
-        budgets_data = []
-        for budget in budgets:
-            # Calculate spent amount
-            spent = Transaction.objects.filter(
-                user=budget.user,
-                category=budget.category,
-                transaction_type='expense'
-            ).aggregate(total=Coalesce(Sum('amount'), Decimal('0')))['total']
-            
-            budgets_data.append({
-                'id': budget.id,
-                'user': budget.user.email,
-                'category': budget.category.name if budget.category else 'General',
-                'limit': str(budget.limit),
-                'spent': str(spent),
-                'start_date': budget.start_date.isoformat() if budget.start_date else None,
-                'end_date': budget.end_date.isoformat() if budget.end_date else None,
-            })
-        
-        # Get system stats
-        server_online = True
-        
-        return Response({
-            'total_users': total_users,
-            'active_users': active_users,
-            'total_budgets': total_budgets,
-            'total_transactions': total_transactions,
-            'users': users_data,
-            'transactions': transactions_data,
-            'categories': categories_data,
-            'budgets': budgets_data,
-            'server_online': server_online,
-        })
 
 
 class FeedbackThrottle(SimpleRateThrottle):

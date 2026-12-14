@@ -2,7 +2,6 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from .views import (
-    AdminDashboardView,
     AdminDefaultCategoryViewSet,
     AdminFeedbackViewSet,
     admin_broadcast_notification,
@@ -50,7 +49,6 @@ urlpatterns = [
     path('auth/password-reset/', password_reset_request, name='password-reset'),
     path('auth/password-reset/confirm/', password_reset_confirm, name='password-reset-confirm'),
     path('settings/', UserSettingsView.as_view(), name='user-settings'),
-    path('admin/dashboard/', AdminDashboardView.as_view(), name='admin-dashboard'),
     path('admin/notifications/broadcast/', admin_broadcast_notification, name='admin-broadcast'),
     path('feedback/', submit_feedback, name='feedback'),
     path('', include(router.urls)),

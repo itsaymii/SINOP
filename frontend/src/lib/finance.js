@@ -201,13 +201,6 @@ export function fetchNotifications(token) {
   return request(token, '/notifications/')
 }
 
-export function createNotification(token, payload) {
-  return request(token, '/notifications/', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  })
-}
-
 export function markNotificationRead(token, id) {
   return request(token, `/notifications/${id}/mark_read/`, { method: 'POST' })
 }
@@ -217,17 +210,6 @@ export function markAllNotificationsRead(token) {
 }
 
 // --- ADMIN ENDPOINTS ---
-export function fetchAdminUsers(token) {
-  return request(token, '/admin/users/')
-}
-
-export function fetchAdminTransactions(token) {
-  return request(token, '/admin/transactions/')
-}
-
-export function fetchAdminCategories(token) {
-  return request(token, '/admin/categories/')
-}
 
 export function createAdminCategory(token, payload) {
   return request(token, '/admin/categories/', { method: 'POST', body: JSON.stringify(payload) })
@@ -247,18 +229,6 @@ export function broadcastNotification(token, payload) {
 
 export function updateFeedbackStatus(token, id, status) {
   return request(token, `/admin/feedback/${id}/`, { method: 'PATCH', body: JSON.stringify({ status }) })
-}
-
-export function fetchAdminBudgets(token) {
-  return request(token, '/admin/budgets/')
-}
-
-export function fetchAdminFeedback(token) {
-  return request(token, '/admin/feedback/')
-}
-
-export function fetchAdminLogs(token) {
-  return request(token, '/admin/logs/')
 }
 
 // --- PUBLIC ---
