@@ -2,7 +2,7 @@ from django.contrib.auth.models import User
 from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
 from django.core.cache import cache
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.test import override_settings
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
@@ -260,6 +260,12 @@ class AdminAccountTests(APITestCase):
 		call_command('ensure_admin', verbosity=0)
 
 		self.assertFalse(User.objects.filter(is_staff=True).exists())
+
+	@override_settings(ADMIN_EMAIL='boss@example.com', ADMIN_PASSWORD='123456789012')
+	def test_ensure_admin_rejects_weak_password(self):
+		with self.assertRaises(CommandError):
+			call_command('ensure_admin', verbosity=0)
+		self.assertFalse(User.objects.filter(email='boss@example.com').exists())
 
 	@override_settings(ADMIN_EMAIL='boss@example.com', ADMIN_PASSWORD='A-long-new-password-42')
 	def test_ensure_admin_creates_and_resets_admin(self):
