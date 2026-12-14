@@ -14,7 +14,7 @@ import { PlanningPage } from './pages/PlanningPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { TransactionsPage } from './pages/TransactionsPage'
-import { AdminDashboardPage } from './pages/AdminDashboardPage'
+import { AdminDashboardPage } from './pages/admin/AdminDashboardPage'
 import { AdminLoginPage } from './pages/AdminLoginPage'
 
 const AUTH_TOKEN_STORAGE_KEY = 'sinop-auth-token'
@@ -199,7 +199,15 @@ function App() {
     const response = await loginAccount({ email, password })
 
     if (!response.user?.is_staff) {
-      throw new Error('These credentials are not authorized for the admin dashboard.')
+      // Sign the token straight back out, so a regular account is not left signed in here.
+      try {
+        await logoutAccount(response.token)
+      } catch {
+        // Nothing more to do if the token was already invalid.
+      }
+      const error = new Error('not_admin')
+      error.code = 'not_admin'
+      throw error
     }
 
     window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, response.token)
@@ -248,7 +256,7 @@ function App() {
           path="/admin"
           element={
             <AdminProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated} currentUser={currentUser}>
-              <AdminDashboardPage authToken={authToken} currentUser={currentUser} onLogout={handleLogout} />
+              <AdminDashboardPage authToken={authToken} currentUser={currentUser} onLogout={handleLogout} onProfileUpdate={handleProfileUpdate} />
             </AdminProtectedRoute>
           }
         />

@@ -211,6 +211,42 @@ export function markAllNotificationsRead(token) {
 
 // --- ADMIN ENDPOINTS ---
 
+export function fetchAdminUsers(token, query) {
+  return request(token, withQuery('/admin/users/', query))
+}
+
+export function createAdminUser(token, payload) {
+  return request(token, '/admin/users/', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export function setUserActive(token, id, isActive) {
+  return request(token, `/admin/users/${id}/`, { method: 'PATCH', body: JSON.stringify({ is_active: isActive }) })
+}
+
+export function fetchAdminTransactions(token, query) {
+  return request(token, withQuery('/admin/transactions/', query))
+}
+
+export function fetchAdminBudgets(token, query) {
+  return request(token, withQuery('/admin/budgets/', query))
+}
+
+export function fetchAdminLogs(token, query) {
+  return request(token, withQuery('/admin/logs/', query))
+}
+
+export function fetchAdminFeedback(token, query) {
+  return request(token, withQuery('/admin/feedback/', query))
+}
+
+export function fetchBroadcastHistory(token, query) {
+  return request(token, withQuery('/admin/notifications/history/', query))
+}
+
+export function fetchAdminCategories(token) {
+  return request(token, '/admin/categories/')
+}
+
 export function createAdminCategory(token, payload) {
   return request(token, '/admin/categories/', { method: 'POST', body: JSON.stringify(payload) })
 }

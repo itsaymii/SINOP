@@ -1,10 +1,21 @@
 import { useState } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { LockKeyhole, Mail, ShieldCheck } from 'lucide-react'
+
+import logo from '../assets/logo.svg'
+import { Field, PasswordField, inputClass } from '../components/FormFields'
+import { useLanguage } from '../i18n/LanguageContext'
+import { AdminLanguageSwitch } from './admin/AdminLayout'
+
+const pageBackground = {
+  backgroundImage:
+    'radial-gradient(circle at top left, rgba(16, 185, 129, 0.14), transparent 26%), radial-gradient(circle at 85% 10%, rgba(20, 184, 166, 0.12), transparent 24%), linear-gradient(180deg, #fbfdff 0%, #f4f8fb 48%, #edf3f7 100%)',
+}
 
 export function AdminLoginPage({ onAdminLogin }) {
+  const { t } = useLanguage()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -16,88 +27,66 @@ export function AdminLoginPage({ onAdminLogin }) {
     try {
       await onAdminLogin({ email, password })
     } catch (loginError) {
-      setError(loginError.message || 'Unable to sign in. Please check your credentials.')
+      setError(loginError.code === 'not_admin' ? t('admin.login.notAdmin') : loginError.message || t('admin.login.failed'))
       setLoading(false)
     }
   }
 
   return (
-    <section className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[0.9fr_1.1fr]">
-      <article className="rounded-4xl border border-cyan-100 bg-white/95 p-8 shadow-[0_22px_70px_rgba(15,23,42,0.06)] lg:pr-10">
-        <p className="text-xs font-black uppercase tracking-[0.3em] text-cyan-700">Admin access</p>
-        <h1 className="mt-4 text-4xl font-black tracking-tight text-slate-950 sm:text-5xl">Dashboard login</h1>
-        <p className="mt-5 text-base leading-8 text-slate-600">
-          Use your admin credentials only on this page. The admin dashboard is separate from regular user authentication.
-        </p>
-        <div className="mt-8 grid gap-4 sm:grid-cols-2">
-          <div className="rounded-2xl bg-cyan-50 p-5 ring-1 ring-cyan-100">
-            <p className="text-xs font-black uppercase tracking-[0.24em] text-cyan-700">Private access</p>
-            <p className="mt-3 text-sm leading-7 text-slate-600">Only staff users can sign in through this admin portal.</p>
-          </div>
-          <div className="rounded-2xl bg-slate-50 p-5 ring-1 ring-slate-100">
-            <p className="text-xs font-black uppercase tracking-[0.24em] text-slate-500">Secure entry</p>
-            <p className="mt-3 text-sm leading-7 text-slate-600">This page is designed exclusively for the backend administration interface.</p>
+    <div className="flex min-h-screen flex-col px-5 py-6 text-slate-900 sm:px-8" style={pageBackground}>
+      <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4">
+        <Link to="/" aria-label={t('admin.login.backHome')}>
+          <img src={logo} alt={t('shell.logoAlt')} className="h-11 w-auto object-contain sm:h-12" />
+        </Link>
+        <AdminLanguageSwitch />
+      </div>
+
+      <main className="mx-auto grid w-full max-w-5xl flex-1 items-center gap-8 py-10 lg:grid-cols-[1fr_1fr]">
+        <div className="hidden lg:block">
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-700">{t('admin.login.eyebrow')}</p>
+          <h1 className="mt-3 text-4xl font-bold tracking-tight text-slate-950">{t('admin.login.headline')}</h1>
+          <p className="mt-4 max-w-md text-base leading-7 text-slate-600">{t('admin.login.intro')}</p>
+          <div className="mt-8 flex max-w-md items-start gap-3 rounded-[1.6rem] border border-emerald-200/70 bg-white/80 p-5 shadow-[0_18px_50px_rgba(15,23,42,0.06)]">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100">
+              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <p className="text-sm leading-6 text-slate-600">{t('admin.login.note')}</p>
           </div>
         </div>
-      </article>
 
-      <form onSubmit={handleSubmit} className="rounded-4xl border border-slate-200 bg-white/95 p-8 text-slate-900 shadow-[0_22px_70px_rgba(15,23,42,0.06)]">
-        <div className="mb-6 flex items-center justify-between border-b border-slate-200 pb-4">
-          <div>
-            <p className="text-xs font-black uppercase tracking-[0.24em] text-slate-500">Admin dashboard login</p>
-            <p className="mt-1 text-sm text-slate-600">Only use the credentials assigned for the admin portal.</p>
-          </div>
-          <span className="text-xs font-black uppercase tracking-[0.22em] text-cyan-700">Admin</span>
-        </div>
-
-        {error ? <div className="rounded-3xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div> : null}
-
-        <div className="space-y-5">
-          <label className="block space-y-2">
-            <span className="text-sm font-semibold text-slate-800">Admin email</span>
-            <input
-              type="email"
-              placeholder="admin@example.com"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-cyan-300 focus:bg-cyan-50/50"
-              required
-            />
-          </label>
-
-          <label className="block space-y-2">
-            <span className="text-sm font-semibold text-slate-800">Password</span>
-            <div className="relative">
-              <input
-                type={showPassword ? 'text' : 'password'}
-                placeholder="Enter your password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 pr-14 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-cyan-300 focus:bg-cyan-50/50"
-                required
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((currentValue) => !currentValue)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                aria-pressed={showPassword}
-                title={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute inset-y-0 right-2 my-auto inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-cyan-50 hover:text-cyan-700"
-              >
-                {showPassword ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
-              </button>
-            </div>
-          </label>
-        </div>
-
-        <button
-          type="submit"
-          disabled={loading}
-          className="mt-7 inline-flex w-full items-center justify-center rounded-full bg-[linear-gradient(135deg,#22d3ee_0%,#67e8f9_100%)] px-6 py-3 text-sm font-bold tracking-[0.01em] text-slate-950 shadow-[0_16px_35px_rgba(34,211,238,0.18)] transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-70"
+        <form
+          onSubmit={handleSubmit}
+          className="w-full rounded-[1.9rem] border border-slate-200/80 bg-white/90 p-7 shadow-[0_24px_70px_rgba(15,23,42,0.10)] backdrop-blur sm:p-8"
         >
-          {loading ? 'Signing in…' : 'Sign in'}
-        </button>
-      </form>
-    </section>
+          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,#16a34a_0%,#0f766e_100%)] text-white shadow-[0_14px_30px_rgba(16,185,129,0.25)]">
+            <LockKeyhole className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <h2 className="mt-5 text-2xl font-bold tracking-tight text-slate-950">{t('admin.login.title')}</h2>
+          <p className="mt-1 text-sm text-slate-500">{t('admin.login.subtitle')}</p>
+
+          {error ? (
+            <div role="alert" className="mt-5 rounded-2xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 ring-1 ring-rose-100">
+              {error}
+            </div>
+          ) : null}
+
+          <div className="mt-6 space-y-5">
+            <Field label={t('admin.login.email')} icon={Mail}>
+              <input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} className={inputClass} placeholder="admin@example.com" required />
+            </Field>
+            <PasswordField label={t('admin.login.password')} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" />
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading || !email || !password}
+            className="mt-7 inline-flex w-full items-center justify-center rounded-full bg-[linear-gradient(135deg,#16a34a_0%,#0f766e_100%)] px-6 py-3 text-sm font-semibold text-white shadow-[0_16px_35px_rgba(16,185,129,0.25)] transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+          >
+            {loading ? t('admin.login.signingIn') : t('admin.login.signIn')}
+          </button>
+          <p className="mt-5 text-center text-xs leading-5 text-slate-500">{t('admin.login.forgot')}</p>
+        </form>
+      </main>
+    </div>
   )
 }
