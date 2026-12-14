@@ -667,3 +667,26 @@ class AutomationTests(APITestCase):
 		response = self.client.post('/api/notifications/mark_all_read/')
 		self.assertEqual(response.data['updated'], 2)
 		self.assertFalse(Notification.objects.filter(user=self.user, is_read=False).exists())
+
+
+class AccountDeleteTests(APITestCase):
+	def setUp(self):
+		self.user = User.objects.create_user(username='fe@example.com', email='fe@example.com', password='SinopSecurePass123!')
+		token = Token.objects.create(user=self.user)
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
+
+	def test_account_with_transactions_cannot_be_deleted_but_can_be_hidden(self):
+		from datetime import date
+
+		used = FinancialAccount.objects.create(user=self.user, name='Wallet', account_type='wallet', balance='100')
+		Transaction.objects.create(user=self.user, account=used, amount='10', transaction_type='expense', transaction_date=date.today())
+		response = self.client.delete(f'/api/accounts/{used.id}/')
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertEqual(response.data['code'], 'account_in_use')
+		self.assertTrue(Transaction.objects.filter(account=used).exists())
+
+		hidden = self.client.patch(f'/api/accounts/{used.id}/', {'is_active': False}, format='json')
+		self.assertEqual(hidden.status_code, status.HTTP_200_OK)
+
+		empty = FinancialAccount.objects.create(user=self.user, name='Old', account_type='cash', balance='0')
+		self.assertEqual(self.client.delete(f'/api/accounts/{empty.id}/').status_code, status.HTTP_204_NO_CONTENT)

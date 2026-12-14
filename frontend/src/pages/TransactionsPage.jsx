@@ -83,7 +83,7 @@ export function TransactionsPage({ authToken }) {
 
       setTransactions(transactionData)
       setCategories(categoryData)
-      setAccounts(accountData)
+      setAccounts(accountData.filter((account) => account.is_active !== false))
 
       if (!form.account && accountData[0]) {
         setForm((current) => ({ ...current, account: String(accountData[0].id) }))

@@ -57,7 +57,9 @@ function categoryOptions(categories, type) {
 }
 
 function accountOptions(accounts) {
-  return accounts.map((account) => ({ value: String(account.id), label: account.name }))
+  return accounts
+    .filter((account) => account.is_active !== false)
+    .map((account) => ({ value: String(account.id), label: account.name }))
 }
 
 function frequencyOptions(t, values) {
@@ -228,7 +230,7 @@ function buildSections({ t, categories, accounts, currency, language }) {
         transaction_type: 'expense',
         frequency: 'monthly',
         start_date: todayIso(),
-        account: accounts[0] ? String(accounts[0].id) : '',
+        account: accountOptions(accounts)[0]?.value || '',
         category: '',
         notes: '',
         is_active: true,

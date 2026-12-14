@@ -202,6 +202,22 @@ export const appPageTranslations = {
     'nav.planning': 'Mga Plano',
 
     'app.common.frequency': 'Gaano kadalas',
+
+    // Settings: edit and delete accounts and categories
+    'app.settings.saveCategory': 'I-save ang kategorya',
+    'app.settings.saveAccount': 'I-save ang account',
+    'app.settings.categoryUpdated': 'Na-update ang kategorya.',
+    'app.settings.categoryDeleted': 'Nabura ang kategorya. Ang mga transaksyon nito ay wala nang kategorya.',
+    'app.settings.accountUpdated': 'Na-update ang account.',
+    'app.settings.accountDeleted': 'Nabura ang account.',
+    'app.settings.accountInUse': 'May mga transaksyon ang account na ito kaya hindi ito mabubura. Puwede mo itong itago.',
+    'app.settings.hideAccount': 'Itago',
+    'app.settings.showAccount': 'Ipakita ulit',
+    'app.settings.hidden': 'Nakatago',
+    'app.settings.sharedCategory': 'Default',
+    'app.settings.confirmDeleteCategory': 'Burahin ang kategoryang "{name}"? Mawawalan ng kategorya ang mga transaksyon nito.',
+    'app.settings.confirmDeleteAccount': 'Burahin ang account na "{name}"?',
+    'app.settings.balanceEditHint': 'Ang pagbago ng balanse dito ay pagtatama lang at hindi magtatala ng transaksyon.',
   },
   en: {
     // Shared
@@ -405,5 +421,21 @@ export const appPageTranslations = {
     'nav.planning': 'Planning',
 
     'app.common.frequency': 'How often',
+
+    // Settings: edit and delete accounts and categories
+    'app.settings.saveCategory': 'Save category',
+    'app.settings.saveAccount': 'Save account',
+    'app.settings.categoryUpdated': 'Category updated.',
+    'app.settings.categoryDeleted': 'Category deleted. Its transactions now have no category.',
+    'app.settings.accountUpdated': 'Account updated.',
+    'app.settings.accountDeleted': 'Account deleted.',
+    'app.settings.accountInUse': 'This account has transactions, so it can\'t be deleted. You can hide it instead.',
+    'app.settings.hideAccount': 'Hide',
+    'app.settings.showAccount': 'Show again',
+    'app.settings.hidden': 'Hidden',
+    'app.settings.sharedCategory': 'Default',
+    'app.settings.confirmDeleteCategory': 'Delete the category "{name}"? Its transactions will have no category.',
+    'app.settings.confirmDeleteAccount': 'Delete the account "{name}"?',
+    'app.settings.balanceEditHint': 'Changing the balance here only corrects it and does not record a transaction.',
   },
 }

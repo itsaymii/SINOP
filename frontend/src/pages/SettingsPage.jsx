@@ -3,9 +3,13 @@ import { useEffect, useState } from 'react'
 import {
   createAccount,
   createCategory,
+  deleteAccount,
+  deleteCategory,
   fetchAccounts,
   fetchCategories,
   fetchSettings,
+  updateAccount,
+  updateCategory,
   updateSettings,
 } from '../lib/finance'
 import { ACCOUNT_TYPE_OPTIONS, formatAccountTypeLabel, getSignedAccountBalance, isLiabilityAccountType } from '../lib/accountTypes'
@@ -41,6 +45,8 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
   const [profileGoal, setProfileGoal] = useState(currentUser?.monthly_budget_goal || '')
   const [categoryForm, setCategoryForm] = useState(initialCategoryForm)
   const [accountForm, setAccountForm] = useState(initialAccountForm)
+  const [editingCategoryId, setEditingCategoryId] = useState(null)
+  const [editingAccountId, setEditingAccountId] = useState(null)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
 
@@ -101,10 +107,48 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
     setSuccess('')
 
     try {
-      await createCategory(authToken, categoryForm)
+      if (editingCategoryId) {
+        await updateCategory(authToken, editingCategoryId, categoryForm)
+      } else {
+        await createCategory(authToken, categoryForm)
+      }
       setCategoryForm(initialCategoryForm)
+      setEditingCategoryId(null)
       await loadData()
-      setSuccess(t('app.settings.categoryCreated'))
+      setSuccess(t(editingCategoryId ? 'app.settings.categoryUpdated' : 'app.settings.categoryCreated'))
+    } catch (requestError) {
+      setError(requestError.message)
+    }
+  }
+
+  function startCategoryEdit(category) {
+    setEditingCategoryId(category.id)
+    setCategoryForm({
+      name: category.name,
+      category_type: category.category_type,
+      color: category.color,
+      icon: category.icon,
+    })
+  }
+
+  function cancelCategoryEdit() {
+    setEditingCategoryId(null)
+    setCategoryForm(initialCategoryForm)
+  }
+
+  async function handleCategoryDelete(category) {
+    if (!window.confirm(t('app.settings.confirmDeleteCategory', { name: category.name }))) {
+      return
+    }
+    setError('')
+    setSuccess('')
+    try {
+      await deleteCategory(authToken, category.id)
+      if (editingCategoryId === category.id) {
+        cancelCategoryEdit()
+      }
+      await loadData()
+      setSuccess(t('app.settings.categoryDeleted'))
     } catch (requestError) {
       setError(requestError.message)
     }
@@ -116,12 +160,63 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
     setSuccess('')
 
     try {
-      await createAccount(authToken, accountForm)
+      if (editingAccountId) {
+        await updateAccount(authToken, editingAccountId, accountForm)
+      } else {
+        await createAccount(authToken, accountForm)
+      }
       setAccountForm(initialAccountForm)
+      setEditingAccountId(null)
       await loadData()
-      setSuccess(t('app.settings.accountCreated'))
+      setSuccess(t(editingAccountId ? 'app.settings.accountUpdated' : 'app.settings.accountCreated'))
     } catch (requestError) {
       setError(requestError.message)
+    }
+  }
+
+  function startAccountEdit(account) {
+    setEditingAccountId(account.id)
+    setAccountForm({
+      name: account.name,
+      account_type: account.account_type,
+      balance: account.balance,
+      institution: account.institution || '',
+      currency: account.currency || 'PHP',
+    })
+  }
+
+  function cancelAccountEdit() {
+    setEditingAccountId(null)
+    setAccountForm(initialAccountForm)
+  }
+
+  async function handleAccountVisibility(account) {
+    setError('')
+    setSuccess('')
+    try {
+      await updateAccount(authToken, account.id, { is_active: !account.is_active })
+      await loadData()
+      setSuccess(t('app.settings.accountUpdated'))
+    } catch (requestError) {
+      setError(requestError.message)
+    }
+  }
+
+  async function handleAccountDelete(account) {
+    if (!window.confirm(t('app.settings.confirmDeleteAccount', { name: account.name }))) {
+      return
+    }
+    setError('')
+    setSuccess('')
+    try {
+      await deleteAccount(authToken, account.id)
+      if (editingAccountId === account.id) {
+        cancelAccountEdit()
+      }
+      await loadData()
+      setSuccess(t('app.settings.accountDeleted'))
+    } catch (requestError) {
+      setError(requestError.code === 'account_in_use' ? t('app.settings.accountInUse') : requestError.message)
     }
   }
 
@@ -241,16 +336,38 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
               </label>
             </div>
           </div>
-          <button type="submit" className="mt-6 inline-flex rounded-full bg-[linear-gradient(135deg,#22d3ee_0%,#67e8f9_100%)] px-6 py-3 text-sm font-bold tracking-[0.01em] text-slate-950 shadow-[0_16px_35px_rgba(34,211,238,0.18)] transition hover:-translate-y-0.5">
-            {t('app.settings.addCategory')}
-          </button>
           <div className="mt-6 flex flex-wrap gap-3">
+            <button type="submit" className="inline-flex rounded-full bg-[linear-gradient(135deg,#22d3ee_0%,#67e8f9_100%)] px-6 py-3 text-sm font-bold tracking-[0.01em] text-slate-950 shadow-[0_16px_35px_rgba(34,211,238,0.18)] transition hover:-translate-y-0.5">
+              {editingCategoryId ? t('app.settings.saveCategory') : t('app.settings.addCategory')}
+            </button>
+            {editingCategoryId ? (
+              <button type="button" onClick={cancelCategoryEdit} className="inline-flex rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
+                {t('app.common.cancel')}
+              </button>
+            ) : null}
+          </div>
+          <div className="mt-6 space-y-2">
             {categories.length ? (
               categories.map((category) => (
-                <span key={category.id} className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-medium text-slate-700">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: category.color }} />
-                  {category.name}
-                </span>
+                <div key={category.id} className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2">
+                  <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium text-slate-700">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: category.color }} />
+                    <span className="truncate">{category.name}</span>
+                    <span className="text-xs text-slate-400">{t(`app.transactionType.${category.category_type}`)}</span>
+                  </span>
+                  {category.is_default ? (
+                    <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{t('app.settings.sharedCategory')}</span>
+                  ) : (
+                    <span className="flex shrink-0 gap-2">
+                      <button type="button" onClick={() => startCategoryEdit(category)} className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100">
+                        {t('app.common.edit')}
+                      </button>
+                      <button type="button" onClick={() => handleCategoryDelete(category)} className="rounded-full border border-rose-200 bg-white px-3 py-1 text-xs font-bold text-rose-700 hover:bg-rose-50">
+                        {t('app.common.delete')}
+                      </button>
+                    </span>
+                  )}
+                </div>
               ))
             ) : (
               <p className="text-sm text-slate-500">{t('app.settings.noCategories')}</p>
@@ -284,14 +401,22 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
               </label>
             </div>
             <p className="text-sm leading-7 text-slate-500">{t('app.settings.liabilityHint')}</p>
+            {editingAccountId ? <p className="text-sm leading-7 text-amber-700">{t('app.settings.balanceEditHint')}</p> : null}
           </div>
-          <button type="submit" className="mt-6 inline-flex rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
-            {t('app.common.addAccount')}
-          </button>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <button type="submit" className="inline-flex rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
+              {editingAccountId ? t('app.settings.saveAccount') : t('app.common.addAccount')}
+            </button>
+            {editingAccountId ? (
+              <button type="button" onClick={cancelAccountEdit} className="inline-flex rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-500 transition hover:bg-slate-50">
+                {t('app.common.cancel')}
+              </button>
+            ) : null}
+          </div>
           <div className="mt-6 space-y-3">
             {accounts.length ? (
               accounts.map((account) => (
-                <article key={account.id} className="rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4">
+                <article key={account.id} className={`rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4 ${account.is_active ? '' : 'opacity-60'}`}>
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <p className="text-sm font-bold text-slate-900">{account.name}</p>
@@ -299,8 +424,22 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
                     </div>
                     <div className="text-right">
                       <p className={`text-sm font-bold ${isLiabilityAccountType(account.account_type) ? 'text-rose-600' : 'text-slate-700'}`}>{getSignedAccountBalance(account)} {account.currency}</p>
-                      <p className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-400">{isLiabilityAccountType(account.account_type) ? t('app.common.liability') : t('app.common.asset')}</p>
+                      <p className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-400">
+                        {isLiabilityAccountType(account.account_type) ? t('app.common.liability') : t('app.common.asset')}
+                        {account.is_active ? '' : ` · ${t('app.settings.hidden')}`}
+                      </p>
                     </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap justify-end gap-2">
+                    <button type="button" onClick={() => startAccountEdit(account)} className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100">
+                      {t('app.common.edit')}
+                    </button>
+                    <button type="button" onClick={() => handleAccountVisibility(account)} className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100">
+                      {account.is_active ? t('app.settings.hideAccount') : t('app.settings.showAccount')}
+                    </button>
+                    <button type="button" onClick={() => handleAccountDelete(account)} className="rounded-full border border-rose-200 bg-white px-3 py-1 text-xs font-bold text-rose-700 hover:bg-rose-50">
+                      {t('app.common.delete')}
+                    </button>
                   </div>
                 </article>
               ))

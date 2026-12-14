@@ -340,6 +340,22 @@ class FinancialAccountViewSet(UserOwnedModelViewSet):
     queryset = FinancialAccount.objects.all()
     serializer_class = FinancialAccountSerializer
 
+    def perform_destroy(self, instance):
+        # Deleting an account would also delete its transactions, so only empty
+        # accounts can be deleted. Accounts with history can be hidden instead.
+        in_use = (
+            Transaction.objects.filter(Q(account=instance) | Q(transfer_account=instance)).exists()
+            or RecurringTransaction.objects.filter(account=instance).exists()
+        )
+        if in_use:
+            raise ValidationError(
+                {
+                    'detail': 'This account has transactions. Hide it instead of deleting it.',
+                    'code': 'account_in_use',
+                }
+            )
+        instance.delete()
+
 
 class CategoryViewSet(UserOwnedModelViewSet):
     queryset = Category.objects.all()
