@@ -19,7 +19,7 @@ New accounts start with an empty finance workspace. Users manually create their 
   - `django-cors-headers` for frontend/backend local development
 - Database
   - SQLite for local development
-  - Clean schema structure for future PostgreSQL migration
+  - PostgreSQL in production through `DATABASE_URL`
 
 ## Project structure
 
@@ -176,6 +176,7 @@ Sinop is designed as a static frontend on Vercel and a Django backend on Render.
    - `CORS_ALLOWED_ORIGINS=https://<your-frontend-domain>`
    - `DJANGO_ADMIN_EMAIL` - the email for the admin account
    - `DJANGO_ADMIN_PASSWORD` - a long, private password for the admin account (12 characters or more)
+   - `DATABASE_URL` - a PostgreSQL address. Without it the backend uses SQLite, and Render deletes that file on every deploy, so all users and records are lost.
 
 ### Required files
 
