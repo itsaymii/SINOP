@@ -9,7 +9,7 @@ from django.core.mail import send_mail
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from django.db import transaction as db_transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from rest_framework import permissions, status, viewsets
 from .authentication import ExpiringTokenAuthentication, issue_token
 from rest_framework.authtoken.models import Token
@@ -62,6 +62,7 @@ from .serializers import (
     OwnPasswordChangeSerializer,
     reverse_transaction_effect,
 )
+from .admin_api import AdminPagination, BroadcastHistorySerializer, send_broadcast
 from .automation import next_date, process_due_items
 from .services import bootstrap_user_data, create_admin_user, ensure_settings
 
@@ -519,10 +520,46 @@ class AdminDefaultCategoryViewSet(viewsets.ModelViewSet):
     authentication_classes = [ExpiringTokenAuthentication]
     permission_classes = [IsAdminUser]
     serializer_class = AdminCategorySerializer
-    queryset = Category.objects.filter(user__isnull=True)
+
+    def get_queryset(self):
+        queryset = Category.objects.filter(user__isnull=True).annotate(
+            transaction_total=Count('transactions', distinct=True),
+            budget_total=Count('budgets', distinct=True),
+            recurring_total=Count('recurring_transactions', distinct=True),
+        ).order_by('category_type', 'name')
+        category_type = self.request.query_params.get('type', '')
+        if category_type:
+            queryset = queryset.filter(category_type=category_type)
+        return queryset
 
     def perform_create(self, serializer):
-        serializer.save(user=None, is_default=True)
+        category = serializer.save(user=None, is_default=True)
+        log_security_event(self.request, f'Default category added: {category.name}', user=self.request.user)
+
+    def perform_update(self, serializer):
+        category = serializer.save()
+        log_security_event(self.request, f'Default category changed: {category.name}', user=self.request.user)
+
+    def destroy(self, request, *args, **kwargs):
+        category = self.get_object()
+        # Deleting a category that people use would delete their budgets with it
+        # and leave their transactions without a category, so refuse it.
+        in_use = category.transaction_total + category.budget_total + category.recurring_total
+        if in_use:
+            return Response(
+                {
+                    'detail': 'This category is in use, so it cannot be deleted. Rename it instead.',
+                    'code': 'category_in_use',
+                    'transactions': category.transaction_total,
+                    'budgets': category.budget_total,
+                    'recurring': category.recurring_total,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        name = category.name
+        category.delete()
+        log_security_event(request, f'Default category deleted: {name}', user=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class AdminFeedbackViewSet(viewsets.ModelViewSet):
@@ -531,8 +568,20 @@ class AdminFeedbackViewSet(viewsets.ModelViewSet):
     authentication_classes = [ExpiringTokenAuthentication]
     permission_classes = [IsAdminUser]
     serializer_class = FeedbackSerializer
-    queryset = Feedback.objects.select_related('user__profile').all()
+    pagination_class = AdminPagination
     http_method_names = ['get', 'patch', 'head', 'options']
+
+    def get_queryset(self):
+        queryset = Feedback.objects.select_related('user__profile').order_by('-created_at')
+        state = self.request.query_params.get('status', '')
+        if state:
+            if state not in dict(Feedback.STATUS_CHOICES):
+                raise ValidationError({'status': 'Use resolved or unresolved.'})
+            queryset = queryset.filter(status=state)
+        search = self.request.query_params.get('search', '').strip()
+        if search:
+            queryset = queryset.filter(Q(email__icontains=search) | Q(message__icontains=search))
+        return queryset
 
     def partial_update(self, request, *args, **kwargs):
         feedback = self.get_object()
@@ -551,20 +600,14 @@ def admin_broadcast_notification(request):
     """Sends one notification to every active user who is not an admin."""
     serializer = AdminBroadcastSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    recipients = User.objects.filter(is_active=True, is_staff=False)
-    Notification.objects.bulk_create(
-        [
-            Notification(
-                user=recipient,
-                title=serializer.validated_data['title'],
-                message=serializer.validated_data['message'],
-                notification_type=serializer.validated_data['notification_type'],
-            )
-            for recipient in recipients
-        ]
+    data = serializer.validated_data
+    with db_transaction.atomic():
+        broadcast = send_broadcast(request, data['title'], data['message'], data['notification_type'])
+    log_security_event(request, f'Notification sent to {broadcast.recipients_count} users', user=request.user)
+    return Response(
+        {'sent_to': broadcast.recipients_count, 'broadcast': BroadcastHistorySerializer(broadcast).data},
+        status=status.HTTP_201_CREATED,
     )
-    log_security_event(request, f'Notification sent to {recipients.count()} users', user=request.user)
-    return Response({'sent_to': recipients.count()}, status=status.HTTP_201_CREATED)
 
 
 class IsSuperUser(permissions.BasePermission):

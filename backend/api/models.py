@@ -315,3 +315,19 @@ class SecurityLog(models.Model):
 
     def __str__(self):
         return self.title
+
+class BroadcastNotification(models.Model):
+    """One announcement an admin sent to every user, kept as the send history."""
+
+    sent_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='broadcasts')
+    title = models.CharField(max_length=255)
+    message = models.TextField()
+    notification_type = models.CharField(max_length=20)
+    recipients_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return self.title

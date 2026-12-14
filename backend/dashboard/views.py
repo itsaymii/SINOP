@@ -23,14 +23,10 @@ from api.models import (
     Transaction,
 )
 from api.serializers import (
-    AdminBudgetSerializer,
-    AdminCategorySerializer,
-    AdminTransactionSerializer,
     BillReminderSerializer,
     CategorySerializer,
     DashboardWidgetSerializer,
     FinancialAccountSerializer,
-    FeedbackSerializer,
     IncomeSourceSerializer,
     NotificationSerializer,
     SecurityLogSerializer,
@@ -164,7 +160,23 @@ class DashboardSummaryView(APIView):
         )
 
 
+def money(value):
+    return str((value or Decimal('0')).quantize(Decimal('0.01')))
+
+
+def month_starts(count, today=None):
+    """The first day of each of the last `count` months, oldest first, this month last."""
+    current = first_day_of_month(today or date.today())
+    months = [current]
+    for _ in range(count - 1):
+        current = (current - timedelta(days=1)).replace(day=1)
+        months.append(current)
+    return list(reversed(months))
+
+
 class AdminDashboardSummaryView(APIView):
+    """Figures for the admin overview. Every number here comes from the database."""
+
     authentication_classes = [ExpiringTokenAuthentication]
     permission_classes = [IsAdminUser]
 
@@ -172,66 +184,98 @@ class AdminDashboardSummaryView(APIView):
         today = date.today()
         month_start = first_day_of_month(today)
         next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
+        months = month_starts(6, today)
+        money_zero = Value(Decimal('0.00'), output_field=DecimalField(max_digits=14, decimal_places=2))
 
-        total_users = User.objects.count()
-        total_active_users = User.objects.filter(is_active=True).count()
-        total_accounts = FinancialAccount.objects.count()
-        total_transactions = Transaction.objects.count()
-        total_categories = Category.objects.filter(user__isnull=True).count()
-        total_budgets = Budget.objects.count()
-        total_goals = SavingsGoal.objects.count()
-        total_feedback = Feedback.objects.count()
-        total_notifications = Notification.objects.count()
-        total_logs = SecurityLog.objects.count()
-        net_balance = FinancialAccount.objects.aggregate(
-            total=Coalesce(Sum('balance'), Value(0, output_field=DecimalField()))
-        )['total'] or Decimal('0.00')
-
+        members = User.objects.filter(is_staff=False)
         monthly_transactions = Transaction.objects.filter(
             transaction_date__gte=month_start,
             transaction_date__lt=next_month,
         )
-        monthly_income = monthly_transactions.filter(transaction_type='income').aggregate(
-            total=Coalesce(Sum('amount'), Decimal('0.00'))
-        )['total'] or Decimal('0.00')
-        monthly_expenses = monthly_transactions.filter(transaction_type='expense').aggregate(
-            total=Coalesce(Sum('amount'), Decimal('0.00'))
-        )['total'] or Decimal('0.00')
-        monthly_savings = monthly_income - monthly_expenses
+        monthly_totals = monthly_transactions.aggregate(
+            income=Coalesce(Sum('amount', filter=Q(transaction_type='income')), money_zero),
+            expense=Coalesce(Sum('amount', filter=Q(transaction_type='expense')), money_zero),
+        )
+        monthly_income = monthly_totals['income']
+        monthly_expenses = monthly_totals['expense']
 
-        recent_users = User.objects.order_by('-date_joined')[:5]
-        recent_transactions = Transaction.objects.select_related('user', 'category').order_by('-transaction_date')[:10]
-        categories = Category.objects.filter(user__isnull=True).order_by('category_type', 'name')
-        budgets = Budget.objects.select_related('category').all()[:8]
-        feedbacks = Feedback.objects.select_related('user__profile').order_by('-created_at')[:50]
-        logs = SecurityLog.objects.select_related('user').order_by('-created_at')[:50]
-        notifications = Notification.objects.order_by('-created_at')[:8]
+        trend_rows = (
+            Transaction.objects.filter(transaction_date__gte=months[0], transaction_date__lt=next_month)
+            .exclude(transaction_type='transfer')
+            .annotate(month=TruncMonth('transaction_date'))
+            .values('month', 'transaction_type')
+            .annotate(total=Sum('amount'), count=Count('id'))
+        )
+        trend = {item: {'income': Decimal('0.00'), 'expense': Decimal('0.00'), 'count': 0} for item in months}
+        for row in trend_rows:
+            key = row['month']
+            key = key.date() if hasattr(key, 'date') else key
+            if key in trend:
+                trend[key][row['transaction_type']] = row['total'] or Decimal('0.00')
+                trend[key]['count'] += row['count']
+
+        signup_rows = (
+            members.filter(date_joined__date__gte=months[0])
+            .annotate(month=TruncMonth('date_joined'))
+            .values('month')
+            .annotate(total=Count('id'))
+        )
+        signups = {item: 0 for item in months}
+        for row in signup_rows:
+            key = row['month']
+            key = key.date() if hasattr(key, 'date') else key
+            if key in signups:
+                signups[key] = row['total']
+
+        top_categories = (
+            monthly_transactions.filter(transaction_type='expense', category__isnull=False)
+            .values('category__name', 'category__color')
+            .annotate(total=Sum('amount'))
+            .order_by('-total')[:5]
+        )
+
+        failed_logins_week = SecurityLog.objects.filter(
+            status='failed', created_at__date__gte=today - timedelta(days=7)
+        ).count()
+
+        recent_users = members.select_related('profile').order_by('-date_joined')[:5]
+        logs = SecurityLog.objects.select_related('user').order_by('-created_at')[:6]
 
         return Response(
             {
                 'summary': {
-                    'total_users': total_users,
-                    'active_users': total_active_users,
-                    'total_accounts': total_accounts,
-                    'total_transactions': total_transactions,
-                    'total_categories': total_categories,
-                    'total_budgets': total_budgets,
-                    'total_goals': total_goals,
-                    'total_feedback': total_feedback,
-                    'total_notifications': total_notifications,
-                    'total_logs': total_logs,
-                    'net_balance': str(net_balance),
-                    'monthly_income': str(monthly_income),
-                    'monthly_expenses': str(monthly_expenses),
-                    'monthly_savings': str(monthly_savings),
-                    'server_online': True,
+                    'total_users': members.count(),
+                    'active_users': members.filter(is_active=True).count(),
+                    'new_users_this_month': members.filter(date_joined__date__gte=month_start).count(),
+                    'admin_accounts': User.objects.filter(is_staff=True).count(),
+                    'total_accounts': FinancialAccount.objects.count(),
+                    'total_transactions': Transaction.objects.count(),
+                    'transactions_this_month': monthly_transactions.count(),
+                    'total_categories': Category.objects.filter(user__isnull=True).count(),
+                    'total_budgets': Budget.objects.filter(month=month_start).count(),
+                    'total_goals': SavingsGoal.objects.count(),
+                    'total_feedback': Feedback.objects.count(),
+                    'open_feedback': Feedback.objects.filter(status='unresolved').count(),
+                    'failed_logins_week': failed_logins_week,
+                    'monthly_income': money(monthly_income),
+                    'monthly_expenses': money(monthly_expenses),
+                    'monthly_savings': money(monthly_income - monthly_expenses),
                 },
+                'trend': [
+                    {
+                        'month': item.strftime('%Y-%m'),
+                        'income': money(trend[item]['income']),
+                        'expense': money(trend[item]['expense']),
+                        'transactions': trend[item]['count'],
+                        'new_users': signups[item],
+                    }
+                    for item in months
+                ],
+                'top_categories': [
+                    {'name': row['category__name'], 'color': row['category__color'], 'total': money(row['total'])}
+                    for row in top_categories
+                ],
                 'recent_users': UserSerializer(recent_users, many=True).data,
-                'transactions': AdminTransactionSerializer(recent_transactions, many=True).data,
-                'categories': AdminCategorySerializer(categories, many=True).data,
-                'budgets': AdminBudgetSerializer(budgets, many=True).data,
-                'feedback': FeedbackSerializer(feedbacks, many=True).data,
                 'logs': SecurityLogSerializer(logs, many=True).data,
-                'notifications': NotificationSerializer(notifications, many=True).data,
             }
         )

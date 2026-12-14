@@ -573,14 +573,25 @@ class AdminCategorySerializer(serializers.ModelSerializer):
     """Shared default categories that every user can pick. Managed by the admin."""
 
     total = serializers.SerializerMethodField()
+    budgets = serializers.SerializerMethodField()
+    recurring = serializers.SerializerMethodField()
 
     class Meta:
         model = Category
-        fields = ['id', 'name', 'category_type', 'color', 'icon', 'total']
-        read_only_fields = ['total']
+        fields = ['id', 'name', 'category_type', 'color', 'icon', 'total', 'budgets', 'recurring']
+        read_only_fields = ['total', 'budgets', 'recurring']
 
     def get_total(self, obj):
-        return obj.transactions.count()
+        value = getattr(obj, 'transaction_total', None)
+        return obj.transactions.count() if value is None else value
+
+    def get_budgets(self, obj):
+        value = getattr(obj, 'budget_total', None)
+        return obj.budgets.count() if value is None else value
+
+    def get_recurring(self, obj):
+        value = getattr(obj, 'recurring_total', None)
+        return obj.recurring_transactions.count() if value is None else value
 
     def validate(self, attrs):
         name = attrs.get('name', getattr(self.instance, 'name', '')).strip()
