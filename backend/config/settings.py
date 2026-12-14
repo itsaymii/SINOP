@@ -146,6 +146,8 @@ REST_FRAMEWORK = {
     ],
 }
 
-DEFAULT_ADMIN_EMAIL = 'admin@sinop.local'
-DEFAULT_ADMIN_PASSWORD = 'SinopAdmin123!'
-DEFAULT_ADMIN_FULL_NAME = 'Sinop Admin'
+# The admin account is created only by running `python manage.py ensure_admin`
+# with these environment variables set. No admin password is stored in the code.
+ADMIN_EMAIL = os.environ.get('DJANGO_ADMIN_EMAIL', '').strip().lower()
+ADMIN_PASSWORD = os.environ.get('DJANGO_ADMIN_PASSWORD', '')
+ADMIN_FULL_NAME = os.environ.get('DJANGO_ADMIN_FULL_NAME', 'Sinop Admin')

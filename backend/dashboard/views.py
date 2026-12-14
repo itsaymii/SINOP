@@ -38,7 +38,7 @@ from api.serializers import (
     TransactionSerializer,
     UserSerializer,
 )
-from api.services import bootstrap_user_data, ensure_admin_account, first_day_of_month
+from api.services import bootstrap_user_data, first_day_of_month
 
 User = get_user_model()
 
@@ -167,7 +167,6 @@ class AdminDashboardSummaryView(APIView):
     permission_classes = [IsAdminUser]
 
     def get(self, request):
-        ensure_admin_account()
         today = date.today()
         month_start = first_day_of_month(today)
         next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)

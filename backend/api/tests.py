@@ -1,4 +1,6 @@
 from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -219,3 +221,46 @@ class TransactionBalanceTests(APITestCase):
 		self.assertEqual(delete_response.status_code, status.HTTP_204_NO_CONTENT)
 		self.wallet.refresh_from_db()
 		self.assertEqual(str(self.wallet.balance), '1400.00')
+
+
+class AdminAccountTests(APITestCase):
+	def test_login_does_not_create_an_admin_account(self):
+		response = self.client.post(
+			'/api/auth/login/',
+			{'email': 'admin@example.com', 'password': 'Some-old-password-1'},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertFalse(User.objects.filter(is_staff=True).exists())
+
+	@override_settings(ADMIN_EMAIL='boss@example.com')
+	def test_register_never_grants_staff(self):
+		response = self.client.post(
+			'/api/auth/register/',
+			{
+				'full_name': 'Not An Admin',
+				'email': 'boss@example.com',
+				'password': 'SinopSecurePass123!',
+			},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+		self.assertFalse(User.objects.get(email='boss@example.com').is_staff)
+
+	@override_settings(ADMIN_EMAIL='', ADMIN_PASSWORD='')
+	def test_ensure_admin_does_nothing_without_settings(self):
+		call_command('ensure_admin', verbosity=0)
+
+		self.assertFalse(User.objects.filter(is_staff=True).exists())
+
+	@override_settings(ADMIN_EMAIL='boss@example.com', ADMIN_PASSWORD='A-long-new-password-42')
+	def test_ensure_admin_creates_and_resets_admin(self):
+		User.objects.create_user(username='boss@example.com', email='boss@example.com', password='old-password-1')
+
+		call_command('ensure_admin', verbosity=0)
+
+		admin_user = User.objects.get(email='boss@example.com')
+		self.assertTrue(admin_user.is_staff)
+		self.assertTrue(admin_user.check_password('A-long-new-password-42'))

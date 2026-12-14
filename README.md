@@ -88,6 +88,17 @@ Set-Location backend
 & "c:/Users/Aimee/OneDrive/ドキュメント/Sinop/.venv/Scripts/python.exe" manage.py migrate
 ```
 
+### 1b. Create the admin account
+
+The admin account is never created automatically and no admin password is stored in the code. Set `DJANGO_ADMIN_EMAIL` and `DJANGO_ADMIN_PASSWORD` in your environment, then run:
+
+```powershell
+Set-Location backend
+python manage.py ensure_admin
+```
+
+Running it again resets the admin password to the current `DJANGO_ADMIN_PASSWORD`.
+
 ### 2. Start the backend
 
 ```powershell
@@ -149,13 +160,15 @@ Sinop is designed as a static frontend on Vercel and a Django backend on Render.
 3. Set the service type to `Web Service`.
 4. Use these settings:
    - Build command: `pip install -r requirements.txt`
-   - Start command: `gunicorn config.wsgi:application --workers 2 --bind 0.0.0.0:$PORT`
+   - Start command: `python manage.py migrate && python manage.py ensure_admin && gunicorn config.wsgi:application --workers 2 --bind 0.0.0.0:$PORT`
    - Environment: `Python 3.14`
 5. Set environment variables:
    - `DJANGO_SECRET_KEY` - a secure secret key
    - `DJANGO_DEBUG=False`
    - `DJANGO_ALLOWED_HOSTS=<your-backend-domain>`
    - `CORS_ALLOWED_ORIGINS=https://<your-frontend-domain>`
+   - `DJANGO_ADMIN_EMAIL` - the email for the admin account
+   - `DJANGO_ADMIN_PASSWORD` - a long, private password for the admin account (12 characters or more)
 
 ### Required files
 
@@ -168,6 +181,7 @@ Sinop is designed as a static frontend on Vercel and a Django backend on Render.
 
 - `VITE_API_BASE` should point to the backend API root, for example `https://sinop-backend.onrender.com/api`.
 - `DJANGO_ALLOWED_HOSTS` can be a comma-separated list of hostnames.
+- `DJANGO_ADMIN_EMAIL` and `DJANGO_ADMIN_PASSWORD` set up the admin account through `python manage.py ensure_admin`. Without them, no admin account is created.
 - `CORS_ALLOWED_ORIGINS` can be a comma-separated list of allowed frontend origins.
 
 ### Production setup summary

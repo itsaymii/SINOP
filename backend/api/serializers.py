@@ -1,6 +1,5 @@
 from decimal import Decimal, InvalidOperation
 
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction as db_transaction
@@ -160,7 +159,6 @@ class RegisterSerializer(serializers.Serializer):
             username=email,
             email=email,
             password=password,
-            is_staff=email.lower() == getattr(settings, 'DEFAULT_ADMIN_EMAIL', 'admin@sinop.local').lower(),
         )
         profile = bootstrap_user_data(user, full_name)
         profile.monthly_budget_goal = monthly_budget_goal

@@ -41,7 +41,7 @@ from .serializers import (
     UserSerializer,
     UserSettingsSerializer,
 )
-from .services import bootstrap_user_data, ensure_admin_account, ensure_profile, ensure_settings, first_day_of_month
+from .services import bootstrap_user_data, ensure_profile, ensure_settings, first_day_of_month
 
 User = get_user_model()
 
@@ -92,7 +92,6 @@ def login(request):
 
     email = serializer.validated_data['email']
     password = serializer.validated_data['password']
-    ensure_admin_account()
     user = authenticate(username=email, password=password)
 
     if user is None:
