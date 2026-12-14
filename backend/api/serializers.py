@@ -5,6 +5,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction as db_transaction
+from django.db.models import Q
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from rest_framework import serializers
@@ -106,6 +107,34 @@ def reverse_transaction_effect(instance):
     if instance.transaction_type == 'transfer':
         apply_account_flow(instance.account, instance.amount, 'inflow')
         apply_account_flow(instance.transfer_account, instance.amount, 'outflow')
+
+
+class UserScopedRelationsMixin:
+    """Lets related fields accept only objects that belong to the signed-in user.
+
+    Without this, a user could send the ID of someone else's account or category
+    and then see its name in the response. 'own' fields take only the user's own
+    rows; 'own_or_default' fields also take shared default categories.
+    """
+
+    user_scoped_fields = {}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if not user or not user.is_authenticated:
+            return
+
+        for field_name, scope in self.user_scoped_fields.items():
+            field = self.fields.get(field_name)
+            if field is None or field.read_only or getattr(field, 'queryset', None) is None:
+                continue
+            model = field.queryset.model
+            if scope == 'own_or_default':
+                field.queryset = model.objects.filter(Q(user=user) | Q(user__isnull=True))
+            else:
+                field.queryset = model.objects.filter(user=user)
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -276,7 +305,9 @@ class CategorySerializer(serializers.ModelSerializer):
         read_only_fields = ['is_default', 'created_at', 'updated_at']
 
 
-class RecurringTransactionSerializer(serializers.ModelSerializer):
+class RecurringTransactionSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+    user_scoped_fields = {'account': 'own', 'category': 'own_or_default'}
+
     class Meta:
         model = RecurringTransaction
         fields = [
@@ -297,7 +328,14 @@ class RecurringTransactionSerializer(serializers.ModelSerializer):
         read_only_fields = ['created_at', 'updated_at']
 
 
-class TransactionSerializer(serializers.ModelSerializer):
+class TransactionSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+    user_scoped_fields = {
+        'account': 'own',
+        'transfer_account': 'own',
+        'category': 'own_or_default',
+        'recurring_template': 'own',
+    }
+
     account_name = serializers.CharField(source='account.name', read_only=True)
     transfer_account_name = serializers.CharField(source='transfer_account.name', read_only=True)
     category_name = serializers.CharField(source='category.name', read_only=True)
@@ -375,7 +413,9 @@ class TransactionSerializer(serializers.ModelSerializer):
         return instance
 
 
-class BudgetSerializer(serializers.ModelSerializer):
+class BudgetSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+    user_scoped_fields = {'category': 'own_or_default'}
+
     category_name = serializers.CharField(source='category.name', read_only=True)
     category_color = serializers.CharField(source='category.color', read_only=True)
 
@@ -395,7 +435,9 @@ class BudgetSerializer(serializers.ModelSerializer):
         read_only_fields = ['created_at', 'updated_at']
 
 
-class IncomeSourceSerializer(serializers.ModelSerializer):
+class IncomeSourceSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+    user_scoped_fields = {'account': 'own'}
+
     account_name = serializers.CharField(source='account.name', read_only=True)
 
     class Meta:
@@ -415,7 +457,9 @@ class IncomeSourceSerializer(serializers.ModelSerializer):
         read_only_fields = ['created_at', 'updated_at']
 
 
-class BillReminderSerializer(serializers.ModelSerializer):
+class BillReminderSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+    user_scoped_fields = {'account': 'own', 'category': 'own_or_default'}
+
     account_name = serializers.CharField(source='account.name', read_only=True)
     category_name = serializers.CharField(source='category.name', read_only=True)
 

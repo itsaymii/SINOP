@@ -261,6 +261,69 @@ class TransactionBalanceTests(APITestCase):
 		self.assertEqual(str(self.wallet.balance), '1400.00')
 
 
+class CrossUserAccessTests(APITestCase):
+	def setUp(self):
+		self.user = User.objects.create_user(username='ana@example.com', email='ana@example.com', password='SinopSecurePass123!')
+		self.other = User.objects.create_user(username='ben@example.com', email='ben@example.com', password='SinopSecurePass123!')
+		self.other_account = FinancialAccount.objects.create(user=self.other, name='Ben Savings', account_type='savings', balance='5000')
+		self.other_category = Category.objects.create(user=self.other, name='Ben Secret', category_type='expense')
+		self.own_category = Category.objects.create(user=self.user, name='Food', category_type='expense')
+		token = Token.objects.create(user=self.user)
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
+
+	def test_bill_cannot_use_another_users_account_or_category(self):
+		response = self.client.post(
+			'/api/bills/',
+			{'title': 'Kuryente', 'amount': '1500', 'due_date': '2026-12-20', 'account': self.other_account.id, 'category': self.other_category.id},
+			format='json',
+		)
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertIn('account', response.data)
+		self.assertIn('category', response.data)
+
+	def test_budget_cannot_use_another_users_category(self):
+		response = self.client.post(
+			'/api/budgets/',
+			{'category': self.other_category.id, 'month': '2026-12-01', 'amount': '3000'},
+			format='json',
+		)
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertIn('category', response.data)
+
+	def test_income_source_cannot_use_another_users_account(self):
+		response = self.client.post(
+			'/api/income-sources/',
+			{'name': 'Sahod', 'amount': '20000', 'account': self.other_account.id},
+			format='json',
+		)
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertIn('account', response.data)
+
+	def test_recurring_cannot_use_another_users_account(self):
+		response = self.client.post(
+			'/api/recurring-transactions/',
+			{
+				'account': self.other_account.id,
+				'category': self.own_category.id,
+				'title': 'Netflix',
+				'amount': '549',
+				'transaction_type': 'expense',
+				'frequency': 'monthly',
+				'start_date': '2026-12-01',
+				'next_run_date': '2026-12-01',
+			},
+			format='json',
+		)
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertIn('account', response.data)
+
+	def test_cannot_read_another_users_bill(self):
+		from .models import BillReminder
+		bill = BillReminder.objects.create(user=self.other, title='Ben bill', amount='100', due_date='2026-12-20')
+		response = self.client.get(f'/api/bills/{bill.id}/')
+		self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
 class AdminAccountTests(APITestCase):
 	def test_login_does_not_create_an_admin_account(self):
 		response = self.client.post(
