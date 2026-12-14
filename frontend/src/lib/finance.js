@@ -137,6 +137,58 @@ export function updateBill(token, id, payload) {
   return request(token, `/bills/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
 }
 
+export function deleteBudget(token, id) {
+  return request(token, `/budgets/${id}/`, { method: 'DELETE' })
+}
+
+export function updateGoal(token, id, payload) {
+  return request(token, `/goals/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
+}
+
+export function deleteGoal(token, id) {
+  return request(token, `/goals/${id}/`, { method: 'DELETE' })
+}
+
+export function deleteBill(token, id) {
+  return request(token, `/bills/${id}/`, { method: 'DELETE' })
+}
+
+export function markBillPaid(token, id) {
+  return request(token, `/bills/${id}/mark_paid/`, { method: 'POST' })
+}
+
+export function fetchIncomeSources(token) {
+  return request(token, '/income-sources/')
+}
+
+export function createIncomeSource(token, payload) {
+  return request(token, '/income-sources/', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export function updateIncomeSource(token, id, payload) {
+  return request(token, `/income-sources/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
+}
+
+export function deleteIncomeSource(token, id) {
+  return request(token, `/income-sources/${id}/`, { method: 'DELETE' })
+}
+
+export function fetchRecurringTransactions(token) {
+  return request(token, '/recurring-transactions/')
+}
+
+export function createRecurringTransaction(token, payload) {
+  return request(token, '/recurring-transactions/', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export function updateRecurringTransaction(token, id, payload) {
+  return request(token, `/recurring-transactions/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
+}
+
+export function deleteRecurringTransaction(token, id) {
+  return request(token, `/recurring-transactions/${id}/`, { method: 'DELETE' })
+}
+
 export function fetchSettings(token) {
   return request(token, '/settings/')
 }
@@ -158,6 +210,10 @@ export function createNotification(token, payload) {
 
 export function markNotificationRead(token, id) {
   return request(token, `/notifications/${id}/mark_read/`, { method: 'POST' })
+}
+
+export function markAllNotificationsRead(token) {
+  return request(token, '/notifications/mark_all_read/', { method: 'POST' })
 }
 
 // --- ADMIN ENDPOINTS ---

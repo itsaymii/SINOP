@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth import get_user_model
@@ -5,7 +6,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction as db_transaction
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from rest_framework import serializers
@@ -427,6 +428,7 @@ class BudgetSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
 
     category_name = serializers.CharField(source='category.name', read_only=True)
     category_color = serializers.CharField(source='category.color', read_only=True)
+    spent = serializers.SerializerMethodField()
 
     class Meta:
         model = Budget
@@ -438,10 +440,27 @@ class BudgetSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
             'month',
             'amount',
             'alert_threshold',
+            'spent',
             'created_at',
             'updated_at',
         ]
         read_only_fields = ['created_at', 'updated_at']
+
+    def validate_month(self, value):
+        # A budget covers a whole month, so it is always stored on the 1st.
+        return value.replace(day=1)
+
+    def get_spent(self, budget):
+        month_start = budget.month.replace(day=1)
+        next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
+        total = Transaction.objects.filter(
+            user=budget.user,
+            category=budget.category,
+            transaction_type='expense',
+            transaction_date__gte=month_start,
+            transaction_date__lt=next_month,
+        ).aggregate(total=Sum('amount'))['total']
+        return str(Decimal(total or 0).quantize(Decimal('0.01')))
 
 
 class IncomeSourceSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):

@@ -9,6 +9,7 @@ import { ContactPage } from './pages/ContactPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { HomePage } from './pages/HomePage'
 import { InsightsPage } from './pages/InsightsPage'
+import { PlanningPage } from './pages/PlanningPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { TransactionsPage } from './pages/TransactionsPage'
@@ -257,6 +258,7 @@ function App() {
 
   return (
     <Shell
+      authToken={authToken}
       isAuthenticated={isAuthenticated}
       currentUser={currentUser}
       onLogout={handleLogout}
@@ -284,6 +286,14 @@ function App() {
           element={
             <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
               <TransactionsPage authToken={authToken} />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/planning"
+          element={
+            <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
+              <PlanningPage authToken={authToken} />
             </ProtectedRoute>
           }
         />

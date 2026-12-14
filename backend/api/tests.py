@@ -654,6 +654,8 @@ class AutomationTests(APITestCase):
 		Transaction.objects.create(user=self.user, account=self.wallet, category=self.food, amount='850', transaction_type='expense', transaction_date=self.today)
 		self.client.get('/api/notifications/')
 		self.assertEqual(Notification.objects.filter(user=self.user, notification_type='budget', title__startswith='Budget alert').count(), 1)
+		listed = self.client.get('/api/budgets/').data
+		self.assertEqual(listed[0]['spent'], '850.00')
 
 		Transaction.objects.create(user=self.user, account=self.wallet, category=self.food, amount='200', transaction_type='expense', transaction_date=self.today)
 		self.client.get('/api/notifications/')

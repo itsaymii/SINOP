@@ -6,6 +6,7 @@ export const navItems = [
 export const authenticatedNavItems = [
   { label: 'Dashboard', labelKey: 'nav.dashboard', to: '/dashboard' },
   { label: 'Transactions', labelKey: 'nav.transactions', to: '/transactions' },
+  { label: 'Planning', labelKey: 'nav.planning', to: '/planning' },
   { label: 'Insights', labelKey: 'nav.insights', to: '/insights' },
 ]
 

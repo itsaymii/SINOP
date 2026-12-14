@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom'
 
 import logo from '../assets/logo.svg'
 import { AuthModal } from './AuthModal'
+import { NotificationBell } from './NotificationBell'
 import { authenticatedNavItems, navItems } from '../data/siteContent'
 import { LANGUAGES, useLanguage } from '../i18n/LanguageContext'
 
@@ -12,7 +13,7 @@ const shellBackground = {
     'radial-gradient(circle at top left, rgba(16, 185, 129, 0.12), transparent 20%), radial-gradient(circle at 80% 5%, rgba(148, 163, 184, 0.12), transparent 22%), linear-gradient(180deg, #fbfdff 0%, #f4f8fb 48%, #edf3f7 100%)',
 }
 
-export function Shell({ children, isAuthenticated, currentUser, onLogout, authModalMode, onOpenAuthModal, onCloseAuthModal, onAuthenticate, onSwitchAuthMode, onChangeAuthMode, authModalSuccessMessage, authModalInitialEmail }) {
+export function Shell({ children, authToken, isAuthenticated, currentUser, onLogout, authModalMode, onOpenAuthModal, onCloseAuthModal, onAuthenticate, onSwitchAuthMode, onChangeAuthMode, authModalSuccessMessage, authModalInitialEmail }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false)
   const location = useLocation()
@@ -69,6 +70,8 @@ export function Shell({ children, isAuthenticated, currentUser, onLogout, authMo
                 <img src={logo} alt={t('shell.logoAlt')} className="h-11 w-auto object-contain sm:h-14" />
               </Link>
 
+              <div className="flex items-center gap-2 xl:hidden">
+                {isAuthenticated ? <NotificationBell authToken={authToken} /> : null}
               <button
                 type="button"
                 onClick={toggleMenu}
@@ -90,6 +93,7 @@ export function Shell({ children, isAuthenticated, currentUser, onLogout, authMo
                   />
                 </span>
               </button>
+              </div>
             </div>
 
             <nav className="hidden flex-wrap items-center gap-2 xl:flex xl:flex-1 xl:justify-center">
@@ -111,6 +115,7 @@ export function Shell({ children, isAuthenticated, currentUser, onLogout, authMo
             </nav>
 
             <div className="hidden flex-wrap items-center gap-2 xl:flex xl:justify-end">
+              {isAuthenticated ? <NotificationBell authToken={authToken} /> : null}
               {isAuthenticated ? (
                 <div className="relative">
                   <button
