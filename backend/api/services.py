@@ -12,10 +12,18 @@ from .models import (
 User = get_user_model()
 
 
-def ensure_admin_account():
-    admin_email = getattr(settings, 'DEFAULT_ADMIN_EMAIL', 'admin@sinop.local').strip().lower()
-    admin_password = getattr(settings, 'DEFAULT_ADMIN_PASSWORD', 'SinopAdmin123!')
-    admin_full_name = getattr(settings, 'DEFAULT_ADMIN_FULL_NAME', 'Sinop Admin')
+def ensure_admin_account(email=None, password=None, full_name=None):
+    """Create or promote the admin account from settings or the given values.
+
+    Called only from the `ensure_admin` management command, never from a request.
+    Returns None when no admin email or password is configured.
+    """
+    admin_email = (email or getattr(settings, 'ADMIN_EMAIL', '') or '').strip().lower()
+    admin_password = password or getattr(settings, 'ADMIN_PASSWORD', '')
+    admin_full_name = full_name or getattr(settings, 'ADMIN_FULL_NAME', 'Sinop Admin')
+
+    if not admin_email or not admin_password:
+        return None
 
     user = User.objects.filter(email__iexact=admin_email).first()
     if user is None:
@@ -35,9 +43,12 @@ def ensure_admin_account():
                 key=key,
                 defaults={'title': title, 'display_order': order, 'is_visible': True},
             )
-    elif not user.is_staff:
+    else:
+        # Always set the password from the environment, so running the command
+        # again replaces an old or leaked password.
+        user.set_password(admin_password)
         user.is_staff = True
-        user.save(update_fields=['is_staff'])
+        user.save(update_fields=['password', 'is_staff'])
     return user
 
 DEFAULT_WIDGETS = [
