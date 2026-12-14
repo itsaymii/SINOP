@@ -3,7 +3,7 @@ import { Pencil, Plus, Tags, Trash2 } from 'lucide-react'
 
 import { useLanguage } from '../../i18n/LanguageContext'
 import { createAdminCategory, deleteAdminCategory, fetchAdminCategories, updateAdminCategory } from '../../lib/finance'
-import { Badge, Button, Card, CardHeader, Cell, FormField, ListState, Modal, Notice, PageHeader, SelectBox, Table, fieldClass } from './ui'
+import { Badge, Button, Card, CardHeader, Cell, FormField, ListState, Modal, Notice, PageHeader, SelectBox, Table, fieldClass } from '../../components/ui'
 
 const EMPTY_FORM = { name: '', category_type: 'expense', color: '#16a34a', icon: 'wallet' }
 

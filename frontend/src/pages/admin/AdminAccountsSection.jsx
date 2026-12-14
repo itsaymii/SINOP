@@ -3,7 +3,7 @@ import { KeyRound, ShieldCheck, UserPlus } from 'lucide-react'
 
 import { useLanguage } from '../../i18n/LanguageContext'
 import { createAdminAccount, fetchAdminAccounts, resetAdminPassword, setAdminAccountActive } from '../../lib/finance'
-import { Avatar, Badge, Button, Card, CardHeader, FormField, ListState, Modal, Notice, PageHeader, fieldClass } from './ui'
+import { Avatar, Badge, Button, Card, CardHeader, FormField, ListState, Modal, Notice, PageHeader, fieldClass } from '../../components/ui'
 
 // Superuser only: add admins, give one a new password, or turn an admin account off.
 export function AdminAccountsSection({ authToken, currentUser }) {

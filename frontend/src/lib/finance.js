@@ -57,6 +57,14 @@ export function fetchAdminDashboardSummary(token) {
   return request(token, '/admin/dashboard/')
 }
 
+export function fetchInsights(token, query) {
+  return request(token, withQuery('/insights/', query))
+}
+
+export function fetchTransactionSummary(token, query) {
+  return request(token, withQuery('/transactions/summary/', query))
+}
+
 export function fetchTransactions(token, query) {
   return request(token, withQuery('/transactions/', query))
 }
@@ -153,8 +161,15 @@ export function deleteBill(token, id) {
   return request(token, `/bills/${id}/`, { method: 'DELETE' })
 }
 
-export function markBillPaid(token, id) {
-  return request(token, `/bills/${id}/mark_paid/`, { method: 'POST' })
+export function markBillPaid(token, id, { recordTransaction = false } = {}) {
+  return request(token, `/bills/${id}/mark_paid/`, {
+    method: 'POST',
+    body: JSON.stringify({ record_transaction: recordTransaction }),
+  })
+}
+
+export function contributeToGoal(token, id, amount) {
+  return request(token, `/goals/${id}/contribute/`, { method: 'POST', body: JSON.stringify({ amount }) })
 }
 
 export function fetchIncomeSources(token) {

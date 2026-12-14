@@ -1,8 +1,8 @@
 import { Activity, ArrowRight, BarChart3, Database, MessageSquare, ShieldAlert, Tags, UserPlus, UserX, Users } from 'lucide-react'
 
 import { useLanguage } from '../../i18n/LanguageContext'
-import { dateTime, monthLabel, numberText, shortDate } from './format'
-import { Avatar, Badge, BarChart, Button, Card, CardHeader, EmptyState, ErrorState, LoadingBlock, PageHeader, StatCard } from './ui'
+import { dateTime, monthLabel, numberText, shortDate } from '../../lib/format'
+import { Avatar, Badge, BarChart, Button, Card, CardHeader, EmptyState, ErrorState, LoadingBlock, PageHeader, StatCard } from '../../components/ui'
 
 export function OverviewSection({ summary, error, onRetry, onOpen, currentUser }) {
   const { t, language } = useLanguage()

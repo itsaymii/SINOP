@@ -2,7 +2,7 @@ import { Languages, LogOut, Menu, X } from 'lucide-react'
 
 import logo from '../../assets/logo.svg'
 import { LANGUAGES, useLanguage } from '../../i18n/LanguageContext'
-import { Avatar } from './ui'
+import { Avatar } from '../../components/ui'
 
 const pageBackground = {
   backgroundImage:

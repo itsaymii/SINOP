@@ -3,10 +3,10 @@ import { Settings2, UserPlus, Users } from 'lucide-react'
 
 import { useLanguage } from '../../i18n/LanguageContext'
 import { createAdminUser, fetchAdminUsers, setUserActive } from '../../lib/finance'
-import { numberText, shortDate } from './format'
+import { numberText, shortDate } from '../../lib/format'
 import { useAdminList } from './useAdminList'
 import { UserDetailDialog } from './UserDetailDialog'
-import { Avatar, Badge, Button, Card, CardHeader, Cell, FormField, ListState, Modal, Notice, PageHeader, Pagination, SearchBox, SelectBox, Table, fieldClass } from './ui'
+import { Avatar, Badge, Button, Card, CardHeader, Cell, FormField, ListState, Modal, Notice, PageHeader, Pagination, SearchBox, SelectBox, Table, fieldClass } from '../../components/ui'
 
 export function UsersSection({ authToken, onSummaryChange }) {
   const { t, language } = useLanguage()

@@ -317,12 +317,17 @@ class CategorySerializer(serializers.ModelSerializer):
 class RecurringTransactionSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
     user_scoped_fields = {'account': 'own', 'category': 'own_or_default'}
 
+    account_name = serializers.CharField(source='account.name', read_only=True)
+    category_name = serializers.CharField(source='category.name', read_only=True, default=None)
+
     class Meta:
         model = RecurringTransaction
         fields = [
             'id',
             'account',
+            'account_name',
             'category',
+            'category_name',
             'title',
             'amount',
             'transaction_type',

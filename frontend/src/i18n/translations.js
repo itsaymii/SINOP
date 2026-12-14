@@ -1,5 +1,6 @@
 import { adminPageTranslations } from './adminPages'
 import { appPageTranslations } from './appPages'
+import { userPageTranslations } from './userPages'
 
 // Site-wide text. Tagalog ('tl') is the default; English ('en') is the fallback for any missing key.
 const tl = {
@@ -483,6 +484,6 @@ const en = {
 }
 
 export const translations = {
-  tl: { ...tl, ...appPageTranslations.tl, ...adminPageTranslations.tl },
-  en: { ...en, ...appPageTranslations.en, ...adminPageTranslations.en },
+  tl: { ...tl, ...appPageTranslations.tl, ...userPageTranslations.tl, ...adminPageTranslations.tl },
+  en: { ...en, ...appPageTranslations.en, ...userPageTranslations.en, ...adminPageTranslations.en },
 }

@@ -3,8 +3,8 @@ import { KeyRound, Pencil, Power, ShieldCheck, Trash2 } from 'lucide-react'
 
 import { useLanguage } from '../../i18n/LanguageContext'
 import { deleteAdminUser, fetchAdminUser, resetUserPassword, updateAdminUser } from '../../lib/finance'
-import { dateTime, money, numberText, shortDate } from './format'
-import { Avatar, Badge, Button, ErrorState, FormField, LoadingBlock, Modal, Notice, fieldClass } from './ui'
+import { dateTime, money, numberText, shortDate } from '../../lib/format'
+import { Avatar, Badge, Button, ErrorState, FormField, LoadingBlock, Modal, Notice, fieldClass } from '../../components/ui'
 
 // Everything an admin can see and change for one user. It shows counts and totals only,
 // never single transactions, and opening it is written to the security log.

@@ -3,9 +3,9 @@ import { ShieldAlert } from 'lucide-react'
 
 import { useLanguage } from '../../i18n/LanguageContext'
 import { fetchAdminLogs } from '../../lib/finance'
-import { dateTime, numberText } from './format'
+import { dateTime, numberText } from '../../lib/format'
 import { useAdminList } from './useAdminList'
-import { Badge, Card, CardHeader, Cell, ListState, PageHeader, Pagination, SearchBox, SelectBox, Table } from './ui'
+import { Badge, Card, CardHeader, Cell, ListState, PageHeader, Pagination, SearchBox, SelectBox, Table } from '../../components/ui'
 
 export function LogsSection({ authToken }) {
   const { t, language } = useLanguage()

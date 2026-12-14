@@ -3,8 +3,8 @@ import { Activity, BarChart3, Download, Landmark, PiggyBank, ShieldCheck, Target
 
 import { useLanguage } from '../../i18n/LanguageContext'
 import { fetchAdminAnalytics } from '../../lib/finance'
-import { downloadCsv, money, monthLabel, numberText } from './format'
-import { BarChart, Button, Card, CardHeader, ErrorState, LoadingBlock, PageHeader, SelectBox, ShareBar, StatCard } from './ui'
+import { downloadCsv, money, monthLabel, numberText } from '../../lib/format'
+import { BarChart, Button, Card, CardHeader, ErrorState, LoadingBlock, PageHeader, SelectBox, ShareBar, StatCard } from '../../components/ui'
 
 const PERIODS = [1, 3, 6, 12]
 

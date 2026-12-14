@@ -1,4 +1,4 @@
-import { formatMoney } from '../../lib/money'
+import { formatMoney } from './money'
 
 function locale(language) {
   return language === 'tl' ? 'fil-PH' : 'en-PH'
@@ -64,4 +64,47 @@ export function downloadCsv(filename, headers, rows) {
   link.click()
   link.remove()
   URL.revokeObjectURL(url)
+}
+
+// Today's date as "YYYY-MM-DD" in the user's own time zone (toISOString would use UTC).
+export function localIsoDate(date = new Date()) {
+  const offset = date.getTimezoneOffset() * 60000
+  return new Date(date.getTime() - offset).toISOString().slice(0, 10)
+}
+
+export function currentMonthKey() {
+  return localIsoDate().slice(0, 7)
+}
+
+// Moves a "YYYY-MM" key by a number of months.
+export function shiftMonth(key, amount) {
+  const [year, month] = String(key).split('-').map(Number)
+  const date = new Date(year, month - 1 + amount, 1)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+}
+
+// First and last day of a "YYYY-MM" month, as "YYYY-MM-DD".
+export function monthRange(key) {
+  const [year, month] = String(key).split('-').map(Number)
+  const last = new Date(year, month, 0).getDate()
+  const pad = (value) => String(value).padStart(2, '0')
+  return { start: `${year}-${pad(month)}-01`, end: `${year}-${pad(month)}-${pad(last)}` }
+}
+
+// Whole days from today to an ISO date: 0 today, negative when it has passed.
+export function daysUntil(isoDate) {
+  if (!isoDate) {
+    return null
+  }
+  const today = new Date(`${localIsoDate()}T00:00:00`)
+  const target = new Date(`${isoDate}T00:00:00`)
+  return Math.round((target - today) / 86400000)
+}
+
+export function longMonthLabel(key, language) {
+  const [year, month] = String(key).split('-').map(Number)
+  if (!year || !month) {
+    return key
+  }
+  return new Intl.DateTimeFormat(language === 'tl' ? 'fil-PH' : 'en-PH', { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1))
 }

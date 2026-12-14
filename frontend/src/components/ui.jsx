@@ -1,9 +1,9 @@
-import { AlertTriangle, ChevronLeft, ChevronRight, Inbox, Loader2, Search, X } from 'lucide-react'
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Inbox, Loader2, Minus, Search, X } from 'lucide-react'
 import { useEffect } from 'react'
 
-import { useLanguage } from '../../i18n/LanguageContext'
+import { useLanguage } from '../i18n/LanguageContext'
 
-// Shared building blocks for the admin pages, in the same look as the rest of Sinop.
+// Shared building blocks for the signed-in and admin pages, in the same look as the rest of Sinop.
 
 export const fieldClass =
   'w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-400 focus:bg-emerald-50/40 focus:ring-4 focus:ring-emerald-500/10 disabled:bg-slate-50 disabled:text-slate-500'
@@ -357,4 +357,117 @@ export function ShareBar({ value, color, className = 'bg-emerald-500' }) {
       <div className={`h-full rounded-full ${color ? '' : className}`} style={{ width: `${width}%`, ...(color ? { backgroundColor: color } : {}) }} />
     </div>
   )
+}
+
+// Buttons in a row where one is picked, like a tab bar for a filter.
+export function Segmented({ options, value, onChange, label, size = 'md' }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex flex-wrap gap-1 rounded-full border border-slate-200 bg-slate-50/80 p-1">
+      {options.map((option) => {
+        const active = option.value === value
+        const Icon = option.icon
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(option.value)}
+            className={`inline-flex items-center gap-1.5 rounded-full font-semibold transition ${size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm'} ${
+              active ? 'bg-white text-emerald-800 shadow-[0_6px_16px_rgba(15,23,42,0.08)] ring-1 ring-emerald-200' : 'text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            {Icon ? <Icon className="h-4 w-4" aria-hidden="true" /> : null}
+            {option.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// A small badge with the change from last period. For spending, going up is shown as bad.
+export function TrendBadge({ change, upIsGood = true, label }) {
+  if (change === null || change === undefined || Number.isNaN(Number(change))) {
+    return null
+  }
+  const value = Number(change)
+  const flat = Math.abs(value) < 0.5
+  const good = flat ? null : value > 0 === upIsGood
+  const Icon = flat ? Minus : value > 0 ? ArrowUpRight : ArrowDownRight
+  const tone = flat ? 'bg-slate-100 text-slate-600' : good ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${tone}`} title={label}>
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      {Math.abs(value).toFixed(Math.abs(value) >= 10 ? 0 : 1)}%
+      {label ? <span className="sr-only">{label}</span> : null}
+    </span>
+  )
+}
+
+// A ring chart drawn with SVG. Each segment has a value and a color.
+export function DonutChart({ segments, size = 180, thickness = 22, centerLabel, centerValue }) {
+  const total = segments.reduce((sum, segment) => sum + Math.max(Number(segment.value) || 0, 0), 0)
+  const radius = (size - thickness) / 2
+  const circumference = 2 * Math.PI * radius
+  let offset = 0
+  return (
+    <div className="relative mx-auto" style={{ width: size, height: size }}>
+      <svg viewBox={`0 0 ${size} ${size}`} className="h-full w-full -rotate-90" aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#f1f5f9" strokeWidth={thickness} />
+        {total > 0
+          ? segments.map((segment, index) => {
+              const length = (Math.max(Number(segment.value) || 0, 0) / total) * circumference
+              const circle = (
+                <circle
+                  key={segment.key ?? index}
+                  cx={size / 2}
+                  cy={size / 2}
+                  r={radius}
+                  fill="none"
+                  stroke={segment.color}
+                  strokeWidth={thickness}
+                  strokeDasharray={`${Math.max(length - 2, 0)} ${circumference}`}
+                  strokeDashoffset={-offset}
+                  strokeLinecap="butt"
+                >
+                  <title>{segment.label}</title>
+                </circle>
+              )
+              offset += length
+              return circle
+            })
+          : null}
+      </svg>
+      {centerLabel || centerValue ? (
+        <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+          {centerLabel ? <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{centerLabel}</span> : null}
+          {centerValue ? <span className="mt-1 text-lg font-bold leading-tight text-slate-950">{centerValue}</span> : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+// A colored progress bar with a tone that follows how full it is (for budgets: green, amber, red).
+export function ProgressBar({ value, tone, color, height = 'h-2.5' }) {
+  const width = Math.max(0, Math.min(100, Number(value) || 0))
+  const toneClass = tone === 'rose' ? 'bg-rose-500' : tone === 'amber' ? 'bg-amber-500' : 'bg-[linear-gradient(90deg,#16a34a_0%,#0f766e_100%)]'
+  return (
+    <div className={`${height} w-full overflow-hidden rounded-full bg-slate-100`} role="progressbar" aria-valuenow={Math.round(width)} aria-valuemin={0} aria-valuemax={100}>
+      <div className={`h-full rounded-full transition-all duration-500 ${color ? '' : toneClass}`} style={{ width: `${width}%`, ...(color ? { backgroundColor: color } : {}) }} />
+    </div>
+  )
+}
+
+// Budget tone from the share spent and the alert level.
+// eslint-disable-next-line react-refresh/only-export-components
+export function budgetTone(percent, alertAt = 80) {
+  if (percent >= 100) {
+    return 'rose'
+  }
+  if (percent >= alertAt) {
+    return 'amber'
+  }
+  return 'emerald'
 }

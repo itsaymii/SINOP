@@ -3,9 +3,9 @@ import { CheckCircle2, Mail, MessageSquare, RotateCcw } from 'lucide-react'
 
 import { useLanguage } from '../../i18n/LanguageContext'
 import { fetchAdminFeedback, updateFeedbackStatus } from '../../lib/finance'
-import { dateTime, numberText } from './format'
+import { dateTime, numberText } from '../../lib/format'
 import { useAdminList } from './useAdminList'
-import { Avatar, Badge, Button, Card, CardHeader, ListState, Notice, PageHeader, Pagination, SearchBox, SelectBox } from './ui'
+import { Avatar, Badge, Button, Card, CardHeader, ListState, Notice, PageHeader, Pagination, SearchBox, SelectBox } from '../../components/ui'
 
 export function FeedbackSection({ authToken, onSummaryChange }) {
   const { t, language } = useLanguage()

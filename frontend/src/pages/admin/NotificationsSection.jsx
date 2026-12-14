@@ -3,9 +3,9 @@ import { Bell, History, Send } from 'lucide-react'
 
 import { useLanguage } from '../../i18n/LanguageContext'
 import { broadcastNotification, fetchBroadcastHistory } from '../../lib/finance'
-import { dateTime, numberText } from './format'
+import { dateTime, numberText } from '../../lib/format'
 import { useAdminList } from './useAdminList'
-import { Badge, Button, Card, CardHeader, FormField, ListState, Notice, PageHeader, Pagination, fieldClass } from './ui'
+import { Badge, Button, Card, CardHeader, FormField, ListState, Notice, PageHeader, Pagination, fieldClass } from '../../components/ui'
 
 const TYPES = ['system', 'security', 'budget']
 const TYPE_TONE = { system: 'sky', security: 'rose', budget: 'amber' }

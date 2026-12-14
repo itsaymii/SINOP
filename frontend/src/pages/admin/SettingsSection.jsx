@@ -4,7 +4,7 @@ import { ExternalLink, Lock, UserRound } from 'lucide-react'
 import { useLanguage } from '../../i18n/LanguageContext'
 import { changeOwnAdminPassword } from '../../lib/finance'
 import { OwnPasswordForm } from './AdminAccountsSection'
-import { Button, Card, CardHeader, FormField, Notice, PageHeader, fieldClass } from './ui'
+import { Button, Card, CardHeader, FormField, Notice, PageHeader, fieldClass } from '../../components/ui'
 
 // The built-in Django admin lives on the backend. Its address is known only when the API has a full address.
 function djangoAdminUrl() {
