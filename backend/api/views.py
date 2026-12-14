@@ -59,6 +59,7 @@ from .serializers import (
     UserSerializer,
     UserSettingsSerializer,
 )
+from .automation import next_date, process_due_items
 from .services import bootstrap_user_data, ensure_profile, ensure_settings, first_day_of_month
 
 User = get_user_model()
@@ -410,6 +411,15 @@ class BillReminderViewSet(UserOwnedModelViewSet):
     queryset = BillReminder.objects.select_related('account', 'category').all()
     serializer_class = BillReminderSerializer
 
+    @action(detail=True, methods=['post'])
+    def mark_paid(self, request, pk=None):
+        """Marks this period's bill as paid and moves it to the next due date."""
+        bill = self.get_object()
+        bill.due_date = next_date(bill.due_date, bill.frequency)
+        bill.is_paid = False
+        bill.save(update_fields=['due_date', 'is_paid', 'updated_at'])
+        return Response(BillReminderSerializer(bill, context=self.get_serializer_context()).data)
+
 
 class SavingsGoalViewSet(UserOwnedModelViewSet):
     queryset = SavingsGoal.objects.all()
@@ -419,6 +429,15 @@ class SavingsGoalViewSet(UserOwnedModelViewSet):
 class NotificationViewSet(UserOwnedModelViewSet):
     queryset = Notification.objects.all()
     serializer_class = NotificationSerializer
+
+    def list(self, request, *args, **kwargs):
+        process_due_items(request.user)
+        return super().list(request, *args, **kwargs)
+
+    @action(detail=False, methods=['post'])
+    def mark_all_read(self, request):
+        updated = self.get_queryset().filter(is_read=False).update(is_read=True)
+        return Response({'updated': updated})
 
     @action(detail=True, methods=['post'])
     def mark_read(self, request, pk=None):

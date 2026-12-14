@@ -10,7 +10,7 @@ from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
-from .models import Category, DashboardWidget, Feedback, FinancialAccount, Notification, SecurityLog, Transaction, UserProfile
+from .models import BillReminder, Budget, Category, DashboardWidget, Feedback, FinancialAccount, Notification, RecurringTransaction, SecurityLog, Transaction, UserProfile
 
 
 class AuthApiTests(APITestCase):
@@ -602,3 +602,66 @@ class AdminPageTests(APITestCase):
 		names = [item['name'] for item in response.data['categories']]
 		self.assertIn('Shared', names)
 		self.assertNotIn('Private', names)
+
+
+class AutomationTests(APITestCase):
+	def setUp(self):
+		from datetime import date
+
+		self.today = date.today()
+		self.user = User.objects.create_user(username='elsa@example.com', email='elsa@example.com', password='SinopSecurePass123!')
+		self.token = Token.objects.create(user=self.user)
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {self.token.key}')
+		self.wallet = FinancialAccount.objects.create(user=self.user, name='Wallet', account_type='wallet', balance='1000')
+		self.food = Category.objects.create(user=self.user, name='Food', category_type='expense')
+
+	def test_due_recurring_transactions_are_added_once(self):
+		from datetime import timedelta
+
+		start = self.today - timedelta(days=15)
+		response = self.client.post(
+			'/api/recurring-transactions/',
+			{'account': self.wallet.id, 'category': self.food.id, 'title': 'Groceries', 'amount': '100', 'transaction_type': 'expense', 'frequency': 'weekly', 'start_date': start.isoformat()},
+			format='json',
+		)
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+		self.client.get('/api/dashboard/')
+		self.client.get('/api/dashboard/')
+
+		generated = Transaction.objects.filter(user=self.user, is_auto_generated=True)
+		self.assertEqual(generated.count(), 3)
+		self.wallet.refresh_from_db()
+		self.assertEqual(str(self.wallet.balance), '700.00')
+		template = RecurringTransaction.objects.get()
+		self.assertGreater(template.next_run_date, self.today)
+
+	def test_bill_reminder_and_mark_paid(self):
+		from datetime import timedelta
+
+		bill = BillReminder.objects.create(user=self.user, title='Internet', amount='1500', due_date=self.today + timedelta(days=2), reminder_days_before=3)
+		self.client.get('/api/notifications/')
+		self.client.get('/api/notifications/')
+		self.assertEqual(Notification.objects.filter(user=self.user, notification_type='bill').count(), 1)
+
+		response = self.client.post(f'/api/bills/{bill.id}/mark_paid/')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		bill.refresh_from_db()
+		self.assertGreater(bill.due_date, self.today + timedelta(days=20))
+
+	def test_budget_alert_when_spending_passes_threshold(self):
+		Budget.objects.create(user=self.user, category=self.food, month=self.today.replace(day=1), amount='1000', alert_threshold=80)
+		Transaction.objects.create(user=self.user, account=self.wallet, category=self.food, amount='850', transaction_type='expense', transaction_date=self.today)
+		self.client.get('/api/notifications/')
+		self.assertEqual(Notification.objects.filter(user=self.user, notification_type='budget', title__startswith='Budget alert').count(), 1)
+
+		Transaction.objects.create(user=self.user, account=self.wallet, category=self.food, amount='200', transaction_type='expense', transaction_date=self.today)
+		self.client.get('/api/notifications/')
+		self.assertTrue(Notification.objects.filter(user=self.user, notification_type='budget', title__startswith='Over budget').exists())
+
+	def test_mark_all_notifications_read(self):
+		Notification.objects.create(user=self.user, title='A', message='a', notification_type='system')
+		Notification.objects.create(user=self.user, title='B', message='b', notification_type='system')
+		response = self.client.post('/api/notifications/mark_all_read/')
+		self.assertEqual(response.data['updated'], 2)
+		self.assertFalse(Notification.objects.filter(user=self.user, is_read=False).exists())

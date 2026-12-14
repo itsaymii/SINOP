@@ -326,6 +326,15 @@ class RecurringTransactionSerializer(UserScopedRelationsMixin, serializers.Model
             'updated_at',
         ]
         read_only_fields = ['created_at', 'updated_at']
+        extra_kwargs = {'next_run_date': {'required': False}}
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if self.instance is None and not attrs.get('next_run_date'):
+            attrs['next_run_date'] = attrs['start_date']
+        if attrs.get('amount') is not None and attrs['amount'] <= 0:
+            raise serializers.ValidationError({'amount': 'Enter an amount greater than zero.'})
+        return attrs
 
 
 class TransactionSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):

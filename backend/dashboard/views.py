@@ -38,6 +38,7 @@ from api.serializers import (
     TransactionSerializer,
     UserSerializer,
 )
+from api.automation import process_due_items
 from api.services import bootstrap_user_data, first_day_of_month
 
 User = get_user_model()
@@ -50,6 +51,7 @@ class DashboardSummaryView(APIView):
     def get(self, request):
         user = request.user
         bootstrap_user_data(user)
+        process_due_items(user)
         today = date.today()
         month_start = first_day_of_month(today)
         next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
