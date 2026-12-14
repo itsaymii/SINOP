@@ -33,7 +33,7 @@ from api.serializers import (
     TransactionSerializer,
     UserSerializer,
 )
-from api.admin_api import AdminSecurityLogRowSerializer
+from api.admin_api import AdminSecurityLogRowSerializer, active_cutoff, recent_activity_filter
 from api.automation import process_due_items
 from api.services import bootstrap_user_data, first_day_of_month
 
@@ -246,6 +246,8 @@ class AdminDashboardSummaryView(APIView):
                 'summary': {
                     'total_users': members.count(),
                     'active_users': members.filter(is_active=True).count(),
+                    'active_30_days': members.filter(recent_activity_filter(active_cutoff())).count(),
+                    'never_recorded': members.filter(transactions__isnull=True).count(),
                     'new_users_this_month': members.filter(date_joined__date__gte=month_start).count(),
                     'admin_accounts': User.objects.filter(is_staff=True).count(),
                     'total_accounts': FinancialAccount.objects.count(),

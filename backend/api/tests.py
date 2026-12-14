@@ -1,16 +1,19 @@
+from datetime import timedelta
+
 from django.contrib.auth.models import User
 from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
 from django.core.cache import cache
 from django.core.management import CommandError, call_command
 from django.test import override_settings
+from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
-from .models import BillReminder, Budget, Category, DashboardWidget, Feedback, FinancialAccount, Notification, RecurringTransaction, SecurityLog, Transaction, UserProfile
+from .models import BillReminder, Budget, Category, DashboardWidget, Feedback, FinancialAccount, Notification, RecurringTransaction, SavingsGoal, SecurityLog, Transaction, UserProfile
 
 
 class AuthApiTests(APITestCase):
@@ -750,41 +753,103 @@ class AdminDashboardDataTests(APITestCase):
 		weak = self.client.post('/api/admin/users/', {'email': 'dan@example.com', 'full_name': 'Dan', 'password': '123'}, format='json')
 		self.assertEqual(weak.status_code, status.HTTP_400_BAD_REQUEST)
 
-	def test_transactions_filter_by_lowercase_type_and_give_totals(self):
-		response = self.client.get('/api/admin/transactions/', {'type': 'expense'})
-		self.assertEqual(response.status_code, status.HTTP_200_OK)
-		self.assertEqual(response.data['count'], 2)
-		self.assertEqual(response.data['totals']['expense'], '570.00')
-		self.assertTrue(all(row['type'] == 'expense' for row in response.data['results']))
-		searched = self.client.get('/api/admin/transactions/', {'search': 'grocer'})
-		self.assertEqual(searched.data['count'], 1)
-		self.assertEqual(searched.data['results'][0]['user'], 'Ana Cruz')
-		future = self.today.replace(year=self.today.year + 1).isoformat()
-		self.assertEqual(self.client.get('/api/admin/transactions/', {'start_date': future}).data['count'], 0)
-		self.assertEqual(self.client.get('/api/admin/transactions/', {'start_date': 'yesterday'}).status_code, status.HTTP_400_BAD_REQUEST)
-		self.assertEqual(self.client.get('/api/admin/transactions/', {'type': 'Income'}).status_code, status.HTTP_400_BAD_REQUEST)
-
-	def test_transactions_list_is_paginated(self):
-		for _ in range(25):
-			Transaction.objects.create(user=self.ben, account=self.bwallet, amount='1', transaction_type='expense', transaction_date=self.today)
-		first = self.client.get('/api/admin/transactions/')
-		self.assertEqual(first.data['count'], 28)
-		self.assertEqual(len(first.data['results']), 20)
-		self.assertIsNotNone(first.data['next'])
-
-	def test_budgets_show_owner_and_how_much_is_used(self):
+	def test_analytics_are_totals_across_users(self):
 		month = self.today.replace(day=1)
 		Budget.objects.create(user=self.ana, category=self.food, month=month, amount='400')
 		Budget.objects.create(user=self.ben, category=self.food, month=month, amount='1000')
-		response = self.client.get('/api/admin/budgets/')
+		SavingsGoal.objects.create(user=self.ana, name='Laptop', target_amount='1000', current_amount='250')
+		SavingsGoal.objects.create(user=self.ben, name='Trip', target_amount='500', current_amount='500')
+		response = self.client.get('/api/admin/analytics/', {'months': 3})
 		self.assertEqual(response.status_code, status.HTTP_200_OK)
-		rows = response.data['results']
-		self.assertEqual(rows[0]['user_email'], 'ana@example.com')
-		self.assertEqual(rows[0]['spent'], '450.00')
-		self.assertEqual(rows[0]['percent'], 113)
-		self.assertEqual(rows[1]['spent'], '120.00')
-		self.assertEqual(response.data['over_limit'], 1)
-		self.assertEqual(self.client.get('/api/admin/budgets/', {'month': '2001-01'}).data['count'], 0)
+		data = response.data
+		self.assertEqual(data['currency'], 'PHP')
+		self.assertEqual(data['money']['income'], '3000.00')
+		self.assertEqual(data['money']['expense'], '570.00')
+		self.assertEqual(data['money']['average_expense_per_user'], '285.00')
+		self.assertEqual(len(data['trend']), 3)
+		food = data['categories'][0]
+		self.assertEqual((food['name'], food['total'], food['users'], food['share']), ('Food', '570.00', 2, 100.0))
+		# Ana kept 2550 of 3000 (85%); Ben recorded spending with no income.
+		self.assertEqual(data['savers']['over_20'], 1)
+		self.assertEqual(data['savers']['no_income'], 1)
+		self.assertEqual((data['budgets']['total'], data['budgets']['over'], data['budgets']['within']), (2, 1, 1))
+		self.assertEqual(data['budgets']['most_over'][0]['name'], 'Food')
+		self.assertEqual((data['goals']['total'], data['goals']['completed'], data['goals']['progress']), (2, 1, 50))
+		self.assertEqual(data['users']['total'], 2)
+		# Nothing in the answer names a user.
+		self.assertNotIn('ana@example.com', str(data))
+		self.assertNotIn('Groceries', str(data))
+		self.assertEqual(self.client.get('/api/admin/analytics/', {'months': 5}).status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertEqual(self.client.get('/api/admin/analytics/', {'currency': 'XYZ'}).status_code, status.HTTP_400_BAD_REQUEST)
+
+	def test_analytics_add_up_one_currency_at_a_time(self):
+		dollars = FinancialAccount.objects.create(user=self.ben, name='USD', account_type='bank', currency='USD')
+		Transaction.objects.create(user=self.ben, account=dollars, category=self.food, amount='99', transaction_type='expense', transaction_date=self.today)
+		pesos = self.client.get('/api/admin/analytics/', {'currency': 'PHP'})
+		self.assertEqual(pesos.data['money']['expense'], '570.00')
+		usd = self.client.get('/api/admin/analytics/', {'currency': 'usd'})
+		self.assertEqual(usd.data['money']['expense'], '99.00')
+		self.assertEqual({item['code'] for item in usd.data['currencies']}, {'PHP', 'USD'})
+
+	def test_user_details_show_totals_and_are_logged(self):
+		response = self.client.get(f'/api/admin/users/{self.ana.id}/')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		details = response.data['details']
+		self.assertEqual(details['transactions'], 2)
+		self.assertEqual(details['this_month'], [{'currency': 'PHP', 'income': '3000.00', 'expense': '450.00'}])
+		self.assertNotIn('Groceries', str(response.data))
+		self.assertTrue(SecurityLog.objects.filter(title='Admin viewed user details: ana@example.com', user=self.admin).exists())
+
+	def test_users_filter_by_activity(self):
+		cora = User.objects.create_user(username='cora@example.com', email='cora@example.com', password='SinopSecurePass123!')
+		never = self.client.get('/api/admin/users/', {'activity': 'never'})
+		self.assertEqual([row['email'] for row in never.data['results']], ['cora@example.com'])
+		recent = self.client.get('/api/admin/users/', {'activity': 'recent'})
+		self.assertEqual(recent.data['count'], 2)
+		Transaction.objects.filter(user=self.ben).update(created_at=timezone.now() - timedelta(days=60))
+		quiet = self.client.get('/api/admin/users/', {'activity': 'quiet'})
+		self.assertEqual([row['email'] for row in quiet.data['results']], ['ben@example.com'])
+		self.assertIsNotNone(recent.data['results'][0]['last_activity'])
+		self.assertEqual(self.client.get('/api/admin/users/', {'activity': 'sleepy'}).status_code, status.HTTP_400_BAD_REQUEST)
+		cora.delete()
+
+	def test_admin_edits_name_and_email(self):
+		response = self.client.patch(f'/api/admin/users/{self.ana.id}/', {'full_name': 'Ana Reyes', 'email': 'Ana.Reyes@Example.com'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.ana.refresh_from_db()
+		self.assertEqual(self.ana.email, 'ana.reyes@example.com')
+		self.assertEqual(self.ana.username, 'ana.reyes@example.com')
+		self.assertEqual(self.ana.profile.full_name, 'Ana Reyes')
+		taken = self.client.patch(f'/api/admin/users/{self.ana.id}/', {'email': 'ben@example.com'}, format='json')
+		self.assertEqual(taken.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertEqual(self.client.patch(f'/api/admin/users/{self.ana.id}/', {}, format='json').status_code, status.HTTP_400_BAD_REQUEST)
+
+	def test_admin_resets_a_users_password_and_signs_them_out(self):
+		Token.objects.create(user=self.ben)
+		weak = self.client.post(f'/api/admin/users/{self.ben.id}/set-password/', {'password': '123'}, format='json')
+		self.assertEqual(weak.status_code, status.HTTP_400_BAD_REQUEST)
+		response = self.client.post(f'/api/admin/users/{self.ben.id}/set-password/', {'password': 'FreshStartPass789!'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.ben.refresh_from_db()
+		self.assertTrue(self.ben.check_password('FreshStartPass789!'))
+		self.assertFalse(Token.objects.filter(user=self.ben).exists())
+		self.assertNotIn('FreshStartPass789!', str(SecurityLog.objects.values_list('title', flat=True)))
+
+	def test_deleting_a_user_needs_their_email_typed(self):
+		wrong = self.client.delete(f'/api/admin/users/{self.ben.id}/?confirm=ana@example.com')
+		self.assertEqual(wrong.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertTrue(User.objects.filter(pk=self.ben.id).exists())
+		response = self.client.delete(f'/api/admin/users/{self.ben.id}/?confirm=BEN@example.com')
+		self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+		self.assertFalse(User.objects.filter(pk=self.ben.id).exists())
+		self.assertFalse(Transaction.objects.filter(account=self.bwallet.id).exists())
+		self.assertTrue(SecurityLog.objects.filter(title='User account deleted by admin: ben@example.com').exists())
+		admin_delete = self.client.delete(f'/api/admin/users/{self.admin.id}/?confirm=boss@example.com')
+		self.assertEqual(admin_delete.status_code, status.HTTP_404_NOT_FOUND)
+
+	def test_old_transaction_and_budget_lists_are_gone(self):
+		self.assertEqual(self.client.get('/api/admin/transactions/').status_code, status.HTTP_404_NOT_FOUND)
+		self.assertEqual(self.client.get('/api/admin/budgets/').status_code, status.HTTP_404_NOT_FOUND)
 
 	def test_logs_filter_by_status(self):
 		SecurityLog.objects.create(title='Login', status='success', user=self.ana)
@@ -818,7 +883,7 @@ class AdminDashboardDataTests(APITestCase):
 
 	def test_regular_user_cannot_read_admin_lists(self):
 		self.client.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=self.ana).key}')
-		for url in ['/api/admin/users/', '/api/admin/transactions/', '/api/admin/budgets/', '/api/admin/logs/', '/api/admin/notifications/history/']:
+		for url in ['/api/admin/users/', f'/api/admin/users/{self.ben.id}/', '/api/admin/analytics/', '/api/admin/logs/', '/api/admin/notifications/history/']:
 			self.assertEqual(self.client.get(url).status_code, status.HTTP_403_FORBIDDEN, url)
 
 

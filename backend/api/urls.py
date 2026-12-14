@@ -1,11 +1,10 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from .admin_analytics import AdminAnalyticsView
 from .admin_api import (
     AdminBroadcastHistoryView,
-    AdminBudgetListView,
     AdminSecurityLogListView,
-    AdminTransactionListView,
     AdminUserViewSet,
 )
 from .views import (
@@ -62,8 +61,7 @@ urlpatterns = [
     path('settings/', UserSettingsView.as_view(), name='user-settings'),
     path('admin/notifications/broadcast/', admin_broadcast_notification, name='admin-broadcast'),
     path('admin/notifications/history/', AdminBroadcastHistoryView.as_view(), name='admin-broadcast-history'),
-    path('admin/transactions/', AdminTransactionListView.as_view(), name='admin-transactions'),
-    path('admin/budgets/', AdminBudgetListView.as_view(), name='admin-budgets'),
+    path('admin/analytics/', AdminAnalyticsView.as_view(), name='admin-analytics'),
     path('admin/logs/', AdminSecurityLogListView.as_view(), name='admin-logs'),
     path('admin/me/password/', admin_change_own_password, name='admin-own-password'),
     path('feedback/', submit_feedback, name='feedback'),
