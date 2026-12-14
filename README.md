@@ -81,41 +81,75 @@ All finance resource endpoints are token-protected and scoped to the authenticat
 
 ## Local run instructions
 
-### 1. Apply migrations
+Run these from the project folder, with your virtual environment (`.venv`) active.
 
-Debug mode is off by default, and without debug mode the backend needs a real `DJANGO_SECRET_KEY`. On your own computer, turn debug mode on first:
+### 1. Turn on debug mode for this terminal
+
+Debug mode is off by default. Without it, the backend needs a real `DJANGO_SECRET_KEY` and refuses to start.
+On your own computer, turn debug mode on in every new terminal before running the backend.
+
+PowerShell:
 
 ```powershell
 $env:DJANGO_DEBUG = "True"
 ```
 
-```powershell
-Set-Location backend
-& "c:/Users/Aimee/OneDrive/ドキュメント/Sinop/.venv/Scripts/python.exe" manage.py migrate
+Command Prompt (cmd):
+
+```bat
+set DJANGO_DEBUG=True
 ```
 
-### 1b. Create the admin account
+Never set `DJANGO_DEBUG=True` on Render.
 
-The admin account is never created automatically and no admin password is stored in the code. Set `DJANGO_ADMIN_EMAIL` and `DJANGO_ADMIN_PASSWORD` in your environment, then run:
+### 2. Set up the database
 
 ```powershell
-Set-Location backend
+cd backend
+python manage.py migrate
+```
+
+`migrate` creates every table, including `sinop_cache`, where the login limits are kept.
+If login ever fails with `no such table: sinop_cache`, run `python manage.py migrate` again.
+On an older copy of the database you can also run `python manage.py createcachetable`; it is safe to run more than once.
+
+### 3. Create the admin account
+
+The admin account is never created automatically and no admin password is stored in the code.
+Set `DJANGO_ADMIN_EMAIL` and `DJANGO_ADMIN_PASSWORD` in the same terminal, then run `ensure_admin`.
+
+PowerShell:
+
+```powershell
+$env:DJANGO_ADMIN_EMAIL = "you@example.com"
+$env:DJANGO_ADMIN_PASSWORD = "a-long-private-password"
 python manage.py ensure_admin
 ```
 
-Running it again resets the admin password to the current `DJANGO_ADMIN_PASSWORD`.
+Command Prompt (cmd):
 
-### 2. Start the backend
-
-```powershell
-Set-Location backend
-& "c:/Users/Aimee/OneDrive/ドキュメント/Sinop/.venv/Scripts/python.exe" manage.py runserver
+```bat
+set DJANGO_ADMIN_EMAIL=you@example.com
+set DJANGO_ADMIN_PASSWORD=a-long-private-password
+python manage.py ensure_admin
 ```
 
-### 3. Start the frontend
+This account is the superuser. Running `ensure_admin` again resets its password to the current
+`DJANGO_ADMIN_PASSWORD` and turns it back on if it was turned off.
+
+### 4. Start the backend
 
 ```powershell
-Set-Location frontend
+python manage.py runserver
+```
+
+### 5. Start the frontend
+
+In a second terminal:
+
+```powershell
+cd frontend
+npm install
 npm run dev
 ```
 
@@ -161,37 +195,37 @@ Sinop is designed as a static frontend on Vercel and a Django backend on Render.
 
 ### Backend deployment on Render
 
-1. Create a new Render web service.
-2. Connect the repo and choose `backend` as the root directory.
-3. Set the service type to `Web Service`.
-4. Use these settings:
-   - Build command: `pip install -r requirements.txt`
-   - Start command: `python manage.py migrate && python manage.py createcachetable && python manage.py ensure_admin && gunicorn config.wsgi:application --workers 2 --bind 0.0.0.0:$PORT`
-   - Environment: `Python 3.14`
-5. Set environment variables:
-   - `DJANGO_SECRET_KEY` - a long random secret key (required: the backend refuses to start without it when debug mode is off)
-   - Leave `DJANGO_DEBUG` unset or set it to `False`. Never set it to `True` on Render.
-   - `DJANGO_CSRF_TRUSTED_ORIGINS=https://<your-backend-domain>` (needed for the Django admin login form)
-   - `DJANGO_ALLOWED_HOSTS=<your-backend-domain>`
-   - `CORS_ALLOWED_ORIGINS=https://<your-frontend-domain>`
-   - `DJANGO_ADMIN_EMAIL` - the email for the admin account
-   - `DJANGO_ADMIN_PASSWORD` - a long, private password for the admin account (12 characters or more)
-   - For Forgot password emails: `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_HOST_USER`, `DJANGO_EMAIL_HOST_PASSWORD`, `DJANGO_DEFAULT_FROM_EMAIL`, and `FRONTEND_URL=https://<your-frontend-domain>`. Without all of these, the Forgot password form says email is not set up.
-   - `DATABASE_URL` - a PostgreSQL address. Without it the backend uses SQLite, and Render deletes that file on every deploy, so all users and records are lost.
+The step-by-step guide is in [DEPLOYMENT-CHECKLIST.md](DEPLOYMENT-CHECKLIST.md).
+In short, `render.yaml` describes the backend and its PostgreSQL database, so in Render you pick
+**New** > **Blueprint**, choose this repository, and fill in the values Render asks for.
+
+What the Blueprint sets up:
+
+- Root directory: `backend`
+- Build command: `pip install -r requirements.txt && python manage.py collectstatic --noinput`
+- Start command: `python manage.py migrate && python manage.py createcachetable && python manage.py ensure_admin && gunicorn config.wsgi:application --workers 2 --bind 0.0.0.0:$PORT`
+- Python version: 3.13, from `.python-version` in the project folder
+- `DATABASE_URL` from the new database, and a random `DJANGO_SECRET_KEY`
+
+You still fill in `DJANGO_ADMIN_EMAIL`, `DJANGO_ADMIN_PASSWORD`, `CORS_ALLOWED_ORIGINS` and `FRONTEND_URL`,
+and optionally the email settings for Forgot password emails. Render's own address is trusted automatically,
+so `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS` are only needed for a custom domain.
 
 ### Required files
 
+- `render.yaml`
+- `.python-version`
 - `backend/requirements.txt`
-- `backend/Procfile`
-- `backend/runtime.txt`
+- `frontend/vercel.json`
 - `frontend/.env.example`
 
 ### Environment variable notes
 
-- `VITE_API_BASE` should point to the backend API root, for example `https://sinop-backend.onrender.com/api`.
+- `VITE_API_BASE` should point to the backend API root, for example `https://sinop-api.onrender.com/api`.
 - `DJANGO_ALLOWED_HOSTS` can be a comma-separated list of hostnames.
-- `DJANGO_ADMIN_EMAIL` and `DJANGO_ADMIN_PASSWORD` set up the admin account through `python manage.py ensure_admin`. Without them, no admin account is created.
+- `DJANGO_ADMIN_EMAIL` and `DJANGO_ADMIN_PASSWORD` set up the superuser through `python manage.py ensure_admin`. Without them, no admin account is created.
 - `CORS_ALLOWED_ORIGINS` can be a comma-separated list of allowed frontend origins.
+- `DATABASE_URL` is a PostgreSQL address. Without it the backend uses SQLite, and Render deletes that file on every deploy.
 
 ### Production setup summary
 
