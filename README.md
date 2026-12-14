@@ -13,7 +13,7 @@ New accounts start with an empty finance workspace. Users manually create their 
   - Tailwind CSS 4
   - `lucide-react` for icon components
 - Backend
-  - Django 6.0.3
+  - Django 6.0.11
   - Django REST Framework
   - DRF Token Authentication (`rest_framework.authtoken`)
   - `django-cors-headers` for frontend/backend local development
