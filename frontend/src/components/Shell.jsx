@@ -7,7 +7,7 @@ import { authenticatedNavItems, navItems } from '../data/siteContent'
 
 const shellBackground = {
   backgroundImage:
-    'radial-gradient(circle at top left, rgba(34, 211, 238, 0.12), transparent 20%), radial-gradient(circle at 80% 5%, rgba(148, 163, 184, 0.12), transparent 22%), linear-gradient(180deg, #fbfdff 0%, #f4f8fb 48%, #edf3f7 100%)',
+    'radial-gradient(circle at top left, rgba(16, 185, 129, 0.12), transparent 20%), radial-gradient(circle at 80% 5%, rgba(148, 163, 184, 0.12), transparent 22%), linear-gradient(180deg, #fbfdff 0%, #f4f8fb 48%, #edf3f7 100%)',
 }
 
 export function Shell({ children, isAuthenticated, currentUser, onLogout, authModalMode, onOpenAuthModal, onCloseAuthModal, onAuthenticate, onSwitchAuthMode, authModalSuccessMessage, authModalInitialEmail }) {
@@ -46,7 +46,7 @@ export function Shell({ children, isAuthenticated, currentUser, onLogout, authMo
   return (
     <div className="min-h-screen text-slate-900" style={shellBackground}>
       <div className="mx-auto flex min-h-screen max-w-7xl flex-col px-5 py-5 sm:px-8 lg:px-10">
-        <header className="sticky top-5 z-20 rounded-[1.9rem] border border-cyan-400/12 bg-white/72 px-5 py-4 shadow-[0_20px_70px_rgba(15,23,42,0.12)] backdrop-blur-xl">
+        <header className="sticky top-5 z-20 rounded-[1.9rem] border border-emerald-500/15 bg-white/72 px-5 py-4 shadow-[0_20px_70px_rgba(15,23,42,0.12)] backdrop-blur-xl">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
             <div className="flex items-center justify-between gap-4">
               <Link to="/" className="text-slate-900 no-underline">
@@ -84,8 +84,8 @@ export function Shell({ children, isAuthenticated, currentUser, onLogout, authMo
                   className={({ isActive }) =>
                     `rounded-full px-4 py-2 text-sm font-semibold transition ${
                       isActive
-                        ? 'bg-cyan-400/12 text-cyan-900 shadow-[0_14px_30px_rgba(34,211,238,0.08)] ring-1 ring-cyan-300/22'
-                        : 'text-slate-600 hover:bg-cyan-50 hover:text-slate-950'
+                        ? 'bg-emerald-500/10 text-emerald-900 shadow-[0_14px_30px_rgba(16,185,129,0.08)] ring-1 ring-emerald-300/30'
+                        : 'text-slate-600 hover:bg-emerald-50 hover:text-slate-950'
                     }`
                   }
                 >
@@ -101,13 +101,13 @@ export function Shell({ children, isAuthenticated, currentUser, onLogout, authMo
                     type="button"
                     onClick={toggleProfileMenu}
                     aria-label="Open profile menu"
-                    className="inline-flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-cyan-200/70 bg-[linear-gradient(135deg,#ecfeff_0%,#cffafe_100%)] text-sm font-black text-cyan-900 shadow-[0_14px_30px_rgba(34,211,238,0.14)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_36px_rgba(34,211,238,0.18)]"
+                    className="inline-flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-emerald-200/70 bg-[linear-gradient(135deg,#ecfdf5_0%,#d1fae5_100%)] text-sm font-black text-emerald-900 shadow-[0_14px_30px_rgba(16,185,129,0.14)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_36px_rgba(16,185,129,0.18)]"
                   >
                     <span className="sr-only">Profile</span>
                     <span className="relative flex h-full w-full items-center justify-center">
                       <span className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.95),transparent_48%)]" />
-                      <span className="absolute bottom-0 h-6 w-6 rounded-full bg-cyan-900/10 blur-md" />
-                      <span className="relative grid h-8 w-8 place-items-center rounded-full border border-white/70 bg-white/70 text-xs font-black text-cyan-900">
+                      <span className="absolute bottom-0 h-6 w-6 rounded-full bg-emerald-900/10 blur-md" />
+                      <span className="relative grid h-8 w-8 place-items-center rounded-full border border-white/70 bg-white/70 text-xs font-black text-emerald-900">
                         {profileInitial}
                       </span>
                     </span>
@@ -121,7 +121,7 @@ export function Shell({ children, isAuthenticated, currentUser, onLogout, authMo
                       </div>
                       <Link
                         to="/settings"
-                        className="mt-1 block rounded-2xl px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-cyan-50 hover:text-cyan-900"
+                        className="mt-1 block rounded-2xl px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-emerald-50 hover:text-emerald-900"
                       >
                         Profile Settings
                       </Link>
@@ -147,7 +147,7 @@ export function Shell({ children, isAuthenticated, currentUser, onLogout, authMo
                   <button
                     type="button"
                     onClick={() => openAuth('register')}
-                    className="rounded-full bg-[linear-gradient(135deg,#22d3ee_0%,#67e8f9_100%)] px-4 py-2 text-sm font-bold tracking-[0.01em] text-slate-950 shadow-[0_14px_30px_rgba(34,211,238,0.16)] transition hover:-translate-y-0.5"
+                    className="rounded-full bg-[linear-gradient(135deg,#16a34a_0%,#0f766e_100%)] px-4 py-2 text-sm font-bold tracking-[0.01em] text-white shadow-[0_14px_30px_rgba(16,185,129,0.16)] transition hover:-translate-y-0.5"
                   >
                     Sign up
                   </button>
@@ -167,8 +167,8 @@ export function Shell({ children, isAuthenticated, currentUser, onLogout, authMo
                     className={({ isActive }) =>
                       `rounded-2xl px-4 py-3 text-sm font-semibold transition ${
                         isActive
-                          ? 'bg-cyan-400/12 text-cyan-900 shadow-[0_14px_30px_rgba(34,211,238,0.08)] ring-1 ring-cyan-300/22'
-                          : 'bg-white/75 text-slate-600 hover:bg-cyan-50 hover:text-slate-950'
+                          ? 'bg-emerald-500/10 text-emerald-900 shadow-[0_14px_30px_rgba(16,185,129,0.08)] ring-1 ring-emerald-300/30'
+                          : 'bg-white/75 text-slate-600 hover:bg-emerald-50 hover:text-slate-950'
                       }`
                     }
                   >
@@ -186,8 +186,8 @@ export function Shell({ children, isAuthenticated, currentUser, onLogout, authMo
                       className="flex w-full items-center justify-between rounded-2xl px-2 py-2 text-left transition hover:bg-slate-50"
                     >
                       <div className="flex items-center gap-3">
-                        <span className="inline-flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border border-cyan-200/70 bg-[linear-gradient(135deg,#ecfeff_0%,#cffafe_100%)] text-cyan-900 shadow-[0_12px_25px_rgba(34,211,238,0.12)]">
-                          <span className="grid h-7 w-7 place-items-center rounded-full border border-white/70 bg-white/80 text-xs font-black text-cyan-900">
+                        <span className="inline-flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border border-emerald-200/70 bg-[linear-gradient(135deg,#ecfdf5_0%,#d1fae5_100%)] text-emerald-900 shadow-[0_12px_25px_rgba(16,185,129,0.12)]">
+                          <span className="grid h-7 w-7 place-items-center rounded-full border border-white/70 bg-white/80 text-xs font-black text-emerald-900">
                             {profileInitial}
                           </span>
                         </span>
@@ -203,7 +203,7 @@ export function Shell({ children, isAuthenticated, currentUser, onLogout, authMo
                       <div className="mt-2 grid gap-2">
                         <Link
                           to="/settings"
-                          className="rounded-2xl px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-cyan-50 hover:text-cyan-900"
+                          className="rounded-2xl px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-emerald-50 hover:text-emerald-900"
                         >
                           Profile Settings
                         </Link>
@@ -229,7 +229,7 @@ export function Shell({ children, isAuthenticated, currentUser, onLogout, authMo
                     <button
                       type="button"
                       onClick={() => openAuth('register')}
-                      className="inline-flex items-center justify-center rounded-full bg-[linear-gradient(135deg,#22d3ee_0%,#67e8f9_100%)] px-4 py-3 text-sm font-bold tracking-[0.01em] text-slate-950 shadow-[0_14px_30px_rgba(34,211,238,0.16)] transition hover:-translate-y-0.5"
+                      className="inline-flex items-center justify-center rounded-full bg-[linear-gradient(135deg,#16a34a_0%,#0f766e_100%)] px-4 py-3 text-sm font-bold tracking-[0.01em] text-white shadow-[0_14px_30px_rgba(16,185,129,0.16)] transition hover:-translate-y-0.5"
                     >
                       Sign up
                     </button>
