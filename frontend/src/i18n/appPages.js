@@ -140,6 +140,8 @@ export const appPageTranslations = {
     'app.settings.institution': 'Institusyon',
     'app.settings.liabilityHint': 'Para sa credit at loan, ilagay ang halagang utang mo pa para maibawas ito ng dashboard sa kabuuang balanse mo.',
     'app.settings.noAccounts': 'Wala pang account. Idagdag dito ang una mong wallet, savings, credit, o loan account.',
+
+    'app.transactions.confirmDelete': 'Burahin ang transaksyong ito?',
   },
   en: {
     // Shared
@@ -281,5 +283,7 @@ export const appPageTranslations = {
     'app.settings.institution': 'Institution',
     'app.settings.liabilityHint': 'For credit and loans, enter the amount you still owe so the dashboard can subtract it from your total balance.',
     'app.settings.noAccounts': 'No accounts yet. Add your first wallet, savings, credit, or loan account here.',
+
+    'app.transactions.confirmDelete': 'Delete this transaction?',
   },
 }

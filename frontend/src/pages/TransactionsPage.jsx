@@ -183,6 +183,10 @@ export function TransactionsPage({ authToken }) {
   }
 
   async function handleDelete(id) {
+    if (!window.confirm(t('app.transactions.confirmDelete'))) {
+      return
+    }
+
     setError('')
 
     try {

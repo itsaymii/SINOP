@@ -6,7 +6,11 @@ async function parseResponse(response) {
 
   if (!response.ok) {
     const detail = payload?.detail || Object.values(payload || {}).flat().find(Boolean) || 'Something went wrong.'
-    throw new Error(detail)
+    const error = new Error(detail)
+    error.status = response.status
+    error.code = payload?.code
+    error.payload = payload
+    throw error
   }
 
   return payload
@@ -65,11 +69,8 @@ export function updateTransaction(token, id, payload) {
   return request(token, `/transactions/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
 }
 
-export async function deleteTransaction(token, id) {
-  await fetch(`${API_BASE}/transactions/${id}/`, {
-    method: 'DELETE',
-    headers: authHeaders(token),
-  })
+export function deleteTransaction(token, id) {
+  return request(token, `/transactions/${id}/`, { method: 'DELETE' })
 }
 
 export function fetchCategories(token) {
@@ -84,11 +85,8 @@ export function updateCategory(token, id, payload) {
   return request(token, `/categories/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
 }
 
-export async function deleteCategory(token, id) {
-  await fetch(`${API_BASE}/categories/${id}/`, {
-    method: 'DELETE',
-    headers: authHeaders(token),
-  })
+export function deleteCategory(token, id) {
+  return request(token, `/categories/${id}/`, { method: 'DELETE' })
 }
 
 export function fetchAccounts(token) {
@@ -103,11 +101,8 @@ export function updateAccount(token, id, payload) {
   return request(token, `/accounts/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
 }
 
-export async function deleteAccount(token, id) {
-  await fetch(`${API_BASE}/accounts/${id}/`, {
-    method: 'DELETE',
-    headers: authHeaders(token),
-  })
+export function deleteAccount(token, id) {
+  return request(token, `/accounts/${id}/`, { method: 'DELETE' })
 }
 
 export function fetchBudgets(token) {
