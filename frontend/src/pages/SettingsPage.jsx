@@ -9,6 +9,7 @@ import {
   updateSettings,
 } from '../lib/finance'
 import { ACCOUNT_TYPE_OPTIONS, formatAccountTypeLabel, getSignedAccountBalance, isLiabilityAccountType } from '../lib/accountTypes'
+import { useLanguage } from '../i18n/LanguageContext'
 
 const initialCategoryForm = {
   name: '',
@@ -25,7 +26,14 @@ const initialAccountForm = {
   currency: 'PHP',
 }
 
+function translateAccountType(t, accountType) {
+  const key = `app.accountType.${accountType}`
+  const label = t(key)
+  return label === key ? formatAccountTypeLabel(accountType) : label
+}
+
 export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
+  const { t } = useLanguage()
   const [settings, setSettings] = useState(null)
   const [categories, setCategories] = useState([])
   const [accounts, setAccounts] = useState([])
@@ -67,7 +75,7 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
 
     try {
       await onUpdateProfile({ fullName: profileName, monthlyBudgetGoal: profileGoal })
-      setSuccess('Profile settings updated.')
+      setSuccess(t('app.settings.profileUpdated'))
     } catch (requestError) {
       setError(requestError.message)
     }
@@ -81,7 +89,7 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
     try {
       const response = await updateSettings(authToken, settings)
       setSettings(response.settings)
-      setSuccess('App settings updated.')
+      setSuccess(t('app.settings.appSettingsUpdated'))
     } catch (requestError) {
       setError(requestError.message)
     }
@@ -96,7 +104,7 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
       await createCategory(authToken, categoryForm)
       setCategoryForm(initialCategoryForm)
       await loadData()
-      setSuccess('Category created.')
+      setSuccess(t('app.settings.categoryCreated'))
     } catch (requestError) {
       setError(requestError.message)
     }
@@ -111,7 +119,7 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
       await createAccount(authToken, accountForm)
       setAccountForm(initialAccountForm)
       await loadData()
-      setSuccess('Account created.')
+      setSuccess(t('app.settings.accountCreated'))
     } catch (requestError) {
       setError(requestError.message)
     }
@@ -120,10 +128,10 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
   return (
     <section className="space-y-10">
       <div>
-        <p className="text-xs font-black uppercase tracking-[0.28em] text-cyan-700">Settings</p>
-        <h1 className="mt-4 text-4xl font-black tracking-tight text-slate-950 sm:text-5xl">Control your profile, preferences, categories, and accounts.</h1>
+        <p className="text-xs font-black uppercase tracking-[0.28em] text-cyan-700">{t('app.settings.eyebrow')}</p>
+        <h1 className="mt-4 text-4xl font-black tracking-tight text-slate-950 sm:text-5xl">{t('app.settings.title')}</h1>
         <p className="mt-5 max-w-3xl text-base leading-8 text-slate-600">
-          Set up your finance workspace manually here. Create the accounts and categories you actually use, then start encoding transactions from scratch.
+          {t('app.settings.intro')}
         </p>
       </div>
 
@@ -132,10 +140,10 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
 
       <div className="grid gap-6 xl:grid-cols-2">
         <form onSubmit={handleProfileSave} className="rounded-4xl border border-slate-200/80 bg-white/88 p-6 shadow-[0_15px_45px_rgba(15,23,42,0.05)] sm:p-8">
-          <p className="text-xs uppercase tracking-[0.24em] text-slate-500">Profile</p>
+          <p className="text-xs uppercase tracking-[0.24em] text-slate-500">{t('app.settings.profile')}</p>
           <div className="mt-6 grid gap-5">
             <label className="block space-y-2">
-              <span className="text-sm font-semibold text-slate-800">Full name</span>
+              <span className="text-sm font-semibold text-slate-800">{t('app.settings.fullName')}</span>
               <input
                 type="text"
                 value={profileName}
@@ -144,7 +152,7 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
               />
             </label>
             <label className="block space-y-2">
-              <span className="text-sm font-semibold text-slate-800">Monthly budget goal</span>
+              <span className="text-sm font-semibold text-slate-800">{t('app.settings.monthlyBudgetGoal')}</span>
               <input
                 type="text"
                 value={profileGoal}
@@ -154,15 +162,15 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
             </label>
           </div>
           <button type="submit" className="mt-6 inline-flex rounded-full bg-[linear-gradient(135deg,#22d3ee_0%,#67e8f9_100%)] px-6 py-3 text-sm font-bold tracking-[0.01em] text-slate-950 shadow-[0_16px_35px_rgba(34,211,238,0.18)] transition hover:-translate-y-0.5">
-            Save profile
+            {t('app.settings.saveProfile')}
           </button>
         </form>
 
         <form onSubmit={handlePreferenceSave} className="rounded-4xl border border-slate-200/80 bg-white/88 p-6 shadow-[0_15px_45px_rgba(15,23,42,0.05)] sm:p-8">
-          <p className="text-xs uppercase tracking-[0.24em] text-slate-500">App preferences</p>
+          <p className="text-xs uppercase tracking-[0.24em] text-slate-500">{t('app.settings.appPreferences')}</p>
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
             <label className="block space-y-2">
-              <span className="text-sm font-semibold text-slate-800">Currency</span>
+              <span className="text-sm font-semibold text-slate-800">{t('app.settings.currency')}</span>
               <select
                 value={settings?.currency || 'PHP'}
                 onChange={(event) => setSettings((current) => ({ ...current, currency: event.target.value }))}
@@ -174,7 +182,7 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
               </select>
             </label>
             <label className="block space-y-2">
-              <span className="text-sm font-semibold text-slate-800">Locale</span>
+              <span className="text-sm font-semibold text-slate-800">{t('app.settings.locale')}</span>
               <input
                 type="text"
                 value={settings?.locale || 'en-PH'}
@@ -185,7 +193,7 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
           </div>
           <div className="mt-5 space-y-4">
             <label className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3">
-              <span className="text-sm font-semibold text-slate-800">Dark mode</span>
+              <span className="text-sm font-semibold text-slate-800">{t('app.settings.darkMode')}</span>
               <input
                 type="checkbox"
                 checked={Boolean(settings?.dark_mode)}
@@ -193,7 +201,7 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
               />
             </label>
             <label className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3">
-              <span className="text-sm font-semibold text-slate-800">Two-factor authentication</span>
+              <span className="text-sm font-semibold text-slate-800">{t('app.settings.twoFactor')}</span>
               <input
                 type="checkbox"
                 checked={Boolean(settings?.two_factor_enabled)}
@@ -202,39 +210,39 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
             </label>
           </div>
           <button type="submit" className="mt-6 inline-flex rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
-            Save preferences
+            {t('app.settings.savePreferences')}
           </button>
         </form>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-2">
         <form onSubmit={handleCategoryCreate} className="rounded-4xl border border-slate-200/80 bg-white/88 p-6 shadow-[0_15px_45px_rgba(15,23,42,0.05)] sm:p-8">
-          <p className="text-xs uppercase tracking-[0.24em] text-slate-500">Category management</p>
+          <p className="text-xs uppercase tracking-[0.24em] text-slate-500">{t('app.settings.categoryManagement')}</p>
           <div className="mt-6 grid gap-5">
             <label className="block space-y-2">
-              <span className="text-sm font-semibold text-slate-800">Category name</span>
+              <span className="text-sm font-semibold text-slate-800">{t('app.settings.categoryName')}</span>
               <input type="text" value={categoryForm.name} onChange={(event) => setCategoryForm((current) => ({ ...current, name: event.target.value }))} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none focus:border-cyan-300" />
             </label>
             <div className="grid gap-5 sm:grid-cols-3">
               <label className="block space-y-2">
-                <span className="text-sm font-semibold text-slate-800">Type</span>
+                <span className="text-sm font-semibold text-slate-800">{t('app.common.type')}</span>
                 <select value={categoryForm.category_type} onChange={(event) => setCategoryForm((current) => ({ ...current, category_type: event.target.value }))} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none focus:border-cyan-300">
-                  <option value="expense">Expense</option>
-                  <option value="income">Income</option>
+                  <option value="expense">{t('app.transactionType.expense')}</option>
+                  <option value="income">{t('app.transactionType.income')}</option>
                 </select>
               </label>
               <label className="block space-y-2">
-                <span className="text-sm font-semibold text-slate-800">Color</span>
+                <span className="text-sm font-semibold text-slate-800">{t('app.settings.color')}</span>
                 <input type="color" value={categoryForm.color} onChange={(event) => setCategoryForm((current) => ({ ...current, color: event.target.value }))} className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-2 py-2" />
               </label>
               <label className="block space-y-2">
-                <span className="text-sm font-semibold text-slate-800">Icon</span>
+                <span className="text-sm font-semibold text-slate-800">{t('app.settings.icon')}</span>
                 <input type="text" value={categoryForm.icon} onChange={(event) => setCategoryForm((current) => ({ ...current, icon: event.target.value }))} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none focus:border-cyan-300" />
               </label>
             </div>
           </div>
           <button type="submit" className="mt-6 inline-flex rounded-full bg-[linear-gradient(135deg,#22d3ee_0%,#67e8f9_100%)] px-6 py-3 text-sm font-bold tracking-[0.01em] text-slate-950 shadow-[0_16px_35px_rgba(34,211,238,0.18)] transition hover:-translate-y-0.5">
-            Add category
+            {t('app.settings.addCategory')}
           </button>
           <div className="mt-6 flex flex-wrap gap-3">
             {categories.length ? (
@@ -245,40 +253,40 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
                 </span>
               ))
             ) : (
-              <p className="text-sm text-slate-500">No categories yet. Add only the ones you really need.</p>
+              <p className="text-sm text-slate-500">{t('app.settings.noCategories')}</p>
             )}
           </div>
         </form>
 
         <form onSubmit={handleAccountCreate} className="rounded-4xl border border-slate-200/80 bg-white/88 p-6 shadow-[0_15px_45px_rgba(15,23,42,0.05)] sm:p-8">
-          <p className="text-xs uppercase tracking-[0.24em] text-slate-500">Multiple accounts</p>
+          <p className="text-xs uppercase tracking-[0.24em] text-slate-500">{t('app.settings.multipleAccounts')}</p>
           <div className="mt-6 grid gap-5">
             <label className="block space-y-2">
-              <span className="text-sm font-semibold text-slate-800">Wallet / account name</span>
+              <span className="text-sm font-semibold text-slate-800">{t('app.common.accountName')}</span>
               <input type="text" value={accountForm.name} onChange={(event) => setAccountForm((current) => ({ ...current, name: event.target.value }))} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none focus:border-cyan-300" />
             </label>
             <div className="grid gap-5 sm:grid-cols-3">
               <label className="block space-y-2">
-                <span className="text-sm font-semibold text-slate-800">Category</span>
+                <span className="text-sm font-semibold text-slate-800">{t('app.common.category')}</span>
                 <select value={accountForm.account_type} onChange={(event) => setAccountForm((current) => ({ ...current, account_type: event.target.value }))} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none focus:border-cyan-300">
                   {ACCOUNT_TYPE_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
+                    <option key={option.value} value={option.value}>{translateAccountType(t, option.value)}</option>
                   ))}
                 </select>
               </label>
               <label className="block space-y-2">
-                <span className="text-sm font-semibold text-slate-800">Current money</span>
+                <span className="text-sm font-semibold text-slate-800">{t('app.common.currentMoney')}</span>
                 <input type="text" value={accountForm.balance} onChange={(event) => setAccountForm((current) => ({ ...current, balance: event.target.value }))} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none focus:border-cyan-300" />
               </label>
               <label className="block space-y-2">
-                <span className="text-sm font-semibold text-slate-800">Institution</span>
+                <span className="text-sm font-semibold text-slate-800">{t('app.settings.institution')}</span>
                 <input type="text" value={accountForm.institution} onChange={(event) => setAccountForm((current) => ({ ...current, institution: event.target.value }))} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none focus:border-cyan-300" />
               </label>
             </div>
-            <p className="text-sm leading-7 text-slate-500">For credit and loans, enter the amount you still owe so the dashboard can subtract it from your total balance.</p>
+            <p className="text-sm leading-7 text-slate-500">{t('app.settings.liabilityHint')}</p>
           </div>
           <button type="submit" className="mt-6 inline-flex rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
-            Add account
+            {t('app.common.addAccount')}
           </button>
           <div className="mt-6 space-y-3">
             {accounts.length ? (
@@ -287,17 +295,17 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <p className="text-sm font-bold text-slate-900">{account.name}</p>
-                      <p className="mt-1 text-xs uppercase tracking-[0.2em] text-slate-400">{formatAccountTypeLabel(account.account_type)}</p>
+                      <p className="mt-1 text-xs uppercase tracking-[0.2em] text-slate-400">{translateAccountType(t, account.account_type)}</p>
                     </div>
                     <div className="text-right">
                       <p className={`text-sm font-bold ${isLiabilityAccountType(account.account_type) ? 'text-rose-600' : 'text-slate-700'}`}>{getSignedAccountBalance(account)} {account.currency}</p>
-                      <p className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-400">{isLiabilityAccountType(account.account_type) ? 'Liability' : 'Asset'}</p>
+                      <p className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-400">{isLiabilityAccountType(account.account_type) ? t('app.common.liability') : t('app.common.asset')}</p>
                     </div>
                   </div>
                 </article>
               ))
             ) : (
-              <p className="text-sm text-slate-500">No accounts yet. Add your first wallet, savings, credit, or loan account here.</p>
+              <p className="text-sm text-slate-500">{t('app.settings.noAccounts')}</p>
             )}
           </div>
         </form>

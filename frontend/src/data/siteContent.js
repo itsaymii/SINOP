@@ -1,12 +1,12 @@
 export const navItems = [
-  { label: 'Home', to: '/' },
-  { label: 'About', to: '/about' },
+  { label: 'Home', labelKey: 'nav.home', to: '/' },
+  { label: 'About', labelKey: 'nav.about', to: '/about' },
 ]
 
 export const authenticatedNavItems = [
-  { label: 'Dashboard', to: '/dashboard' },
-  { label: 'Transactions', to: '/transactions' },
-  { label: 'Insights', to: '/insights' },
+  { label: 'Dashboard', labelKey: 'nav.dashboard', to: '/dashboard' },
+  { label: 'Transactions', labelKey: 'nav.transactions', to: '/transactions' },
+  { label: 'Insights', labelKey: 'nav.insights', to: '/insights' },
 ]
 
 export const features = [

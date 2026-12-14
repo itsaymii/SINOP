@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 
 import { Shell } from './components/Shell'
+import { useLanguage } from './i18n/LanguageContext'
 import { fetchCurrentUser, loginAccount, logoutAccount, registerAccount, updateProfile } from './lib/auth'
 import { AboutPage } from './pages/AboutPage'
 import { DashboardPage } from './pages/DashboardPage'
@@ -44,6 +45,7 @@ function AdminProtectedRoute({ children, authReady, isAuthenticated, currentUser
 function App() {
   const location = useLocation()
   const navigate = useNavigate()
+  const { t } = useLanguage()
   const [authToken, setAuthToken] = useState(() => window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || '')
   const [currentUser, setCurrentUser] = useState(() => {
     const storedUser = window.localStorage.getItem(AUTH_USER_STORAGE_KEY)
@@ -68,7 +70,7 @@ function App() {
     : null
   const redirectTo = searchParams.get('redirect') || '/dashboard'
   const registeredNotice = searchParams.get('registered') === '1'
-    ? 'Account created successfully. Log in with your credentials to open your dashboard.'
+    ? t('auth.registeredNotice')
     : ''
   const authInitialEmail = searchParams.get('email') || ''
 
@@ -219,7 +221,7 @@ function App() {
 
   async function handleProfileUpdate(profileUpdates) {
     if (!authToken) {
-      throw new Error('You must be logged in to update your profile.')
+      throw new Error(t('auth.profileLoginRequired'))
     }
 
     const response = await updateProfile(authToken, profileUpdates)
