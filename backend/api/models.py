@@ -245,6 +245,8 @@ class Notification(models.Model):
 		('bill', 'Bill Reminder'),
 		('spending', 'Unusual Spending'),
 		('goal', 'Goal Update'),
+		('system', 'System Announcement'),
+		('security', 'Security Alert'),
 	]
 
 	user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notifications')

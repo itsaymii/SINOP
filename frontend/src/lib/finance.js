@@ -173,6 +173,26 @@ export function fetchAdminCategories(token) {
   return request(token, '/admin/categories/')
 }
 
+export function createAdminCategory(token, payload) {
+  return request(token, '/admin/categories/', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export function updateAdminCategory(token, id, payload) {
+  return request(token, `/admin/categories/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
+}
+
+export function deleteAdminCategory(token, id) {
+  return request(token, `/admin/categories/${id}/`, { method: 'DELETE' })
+}
+
+export function broadcastNotification(token, payload) {
+  return request(token, '/admin/notifications/broadcast/', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export function updateFeedbackStatus(token, id, status) {
+  return request(token, `/admin/feedback/${id}/`, { method: 'PATCH', body: JSON.stringify({ status }) })
+}
+
 export function fetchAdminBudgets(token) {
   return request(token, '/admin/budgets/')
 }
@@ -183,4 +203,18 @@ export function fetchAdminFeedback(token) {
 
 export function fetchAdminLogs(token) {
   return request(token, '/admin/logs/')
+}
+
+// --- PUBLIC ---
+export async function submitFeedback(payload, token) {
+  const response = await fetch(`${API_BASE}/feedback/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Token ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  })
+
+  return parseResponse(response)
 }

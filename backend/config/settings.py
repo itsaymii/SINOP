@@ -238,6 +238,7 @@ REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'] = {
     'password_reset_email': '3/hour',
     'login': '30/minute',
     'register': '10/hour',
+    'feedback': '5/hour',
 }
 
 # How many proxies sit in front of Django. When set, the visitor's address is

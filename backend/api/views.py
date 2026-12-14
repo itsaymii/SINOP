@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+import ipaddress
 from urllib.parse import urlparse
 from decimal import Decimal
 from django.conf import settings
@@ -15,13 +16,15 @@ from .authentication import ExpiringTokenAuthentication, issue_token
 from rest_framework.authtoken.models import Token
 from rest_framework.exceptions import ValidationError
 from rest_framework.decorators import action, api_view, authentication_classes, permission_classes, throttle_classes
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import SimpleRateThrottle
+from rest_framework.throttling import BaseThrottle, SimpleRateThrottle
 from rest_framework.views import APIView
 
 from .models import (
     BillReminder,
+    Feedback,
+    SecurityLog,
     Budget,
     Category,
     DashboardWidget,
@@ -34,7 +37,11 @@ from .models import (
     UserSettings,
 )
 from .serializers import (
+    AdminBroadcastSerializer,
+    AdminCategorySerializer,
     BillReminderSerializer,
+    FeedbackCreateSerializer,
+    FeedbackSerializer,
     BudgetSerializer,
     CategorySerializer,
     DashboardWidgetSerializer,
@@ -55,6 +62,25 @@ from .serializers import (
 from .services import bootstrap_user_data, ensure_profile, ensure_settings, first_day_of_month
 
 User = get_user_model()
+
+
+def client_ip(request):
+    """The visitor's IP address, or None when it cannot be read reliably."""
+    candidate = BaseThrottle().get_ident(request) or ''
+    candidate = candidate.split(',')[0].strip()
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        return None
+
+
+def log_security_event(request, title, user=None, succeeded=True):
+    SecurityLog.objects.create(
+        user=user,
+        title=title[:255],
+        ip_address=client_ip(request),
+        status='success' if succeeded else 'failed',
+    )
 
 
 class UserOwnedModelViewSet(viewsets.ModelViewSet):
@@ -154,15 +180,18 @@ def login(request):
 
     # Checked before the password, so a locked email gives no hint either way.
     if login_is_locked(email):
+        log_security_event(request, f'Login blocked after too many wrong passwords: {email}', succeeded=False)
         return Response(TOO_MANY_LOGIN_ATTEMPTS, status=status.HTTP_429_TOO_MANY_REQUESTS)
 
     user = authenticate(username=email, password=password)
 
     if user is None:
         record_login_failure(email)
+        log_security_event(request, f'Failed login attempt: {email}', succeeded=False)
         return Response({'detail': 'Invalid email or password.'}, status=status.HTTP_400_BAD_REQUEST)
 
     clear_login_failures(email)
+    log_security_event(request, 'Admin login' if user.is_staff else 'Login', user=user)
     bootstrap_user_data(user)
     token = issue_token(user)
     return Response(
@@ -302,6 +331,7 @@ def password_reset_confirm(request):
 
     # Sign the account out everywhere, so an old session cannot keep using it.
     Token.objects.filter(user=user).delete()
+    log_security_event(request, 'Password changed with a reset link', user=user)
     return Response({'message': 'Your password has been changed. Please log in with your new password.'})
 
 
@@ -313,6 +343,12 @@ class FinancialAccountViewSet(UserOwnedModelViewSet):
 class CategoryViewSet(UserOwnedModelViewSet):
     queryset = Category.objects.all()
     serializer_class = CategorySerializer
+
+    def get_queryset(self):
+        # Users can see the shared default categories, but change only their own.
+        if self.request.method in permissions.SAFE_METHODS:
+            return self.queryset.filter(Q(user=self.request.user) | Q(user__isnull=True))
+        return super().get_queryset()
 
 
 def parse_query_date(value, name):
@@ -527,3 +563,74 @@ class AdminDashboardView(APIView):
         })
 
 
+class FeedbackThrottle(SimpleRateThrottle):
+    scope = 'feedback'
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
+
+
+@api_view(['POST'])
+@authentication_classes([ExpiringTokenAuthentication])
+@permission_classes([AllowAny])
+@throttle_classes([FeedbackThrottle])
+def submit_feedback(request):
+    serializer = FeedbackCreateSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    user = request.user if request.user.is_authenticated else None
+    serializer.save(user=user)
+    return Response({'message': 'Thank you. Your message was sent to the Sinop team.'}, status=status.HTTP_201_CREATED)
+
+
+class AdminDefaultCategoryViewSet(viewsets.ModelViewSet):
+    """Default categories (no owner) that every user can pick. Admin only."""
+
+    authentication_classes = [ExpiringTokenAuthentication]
+    permission_classes = [IsAdminUser]
+    serializer_class = AdminCategorySerializer
+    queryset = Category.objects.filter(user__isnull=True)
+
+    def perform_create(self, serializer):
+        serializer.save(user=None, is_default=True)
+
+
+class AdminFeedbackViewSet(viewsets.ModelViewSet):
+    """Lets the admin read feedback and mark it resolved."""
+
+    authentication_classes = [ExpiringTokenAuthentication]
+    permission_classes = [IsAdminUser]
+    serializer_class = FeedbackSerializer
+    queryset = Feedback.objects.select_related('user__profile').all()
+    http_method_names = ['get', 'patch', 'head', 'options']
+
+    def partial_update(self, request, *args, **kwargs):
+        feedback = self.get_object()
+        new_status = request.data.get('status')
+        if new_status not in dict(Feedback.STATUS_CHOICES):
+            raise ValidationError({'status': 'Use resolved or unresolved.'})
+        feedback.status = new_status
+        feedback.save(update_fields=['status', 'updated_at'])
+        return Response(FeedbackSerializer(feedback).data)
+
+
+@api_view(['POST'])
+@authentication_classes([ExpiringTokenAuthentication])
+@permission_classes([IsAdminUser])
+def admin_broadcast_notification(request):
+    """Sends one notification to every active user who is not an admin."""
+    serializer = AdminBroadcastSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    recipients = User.objects.filter(is_active=True, is_staff=False)
+    Notification.objects.bulk_create(
+        [
+            Notification(
+                user=recipient,
+                title=serializer.validated_data['title'],
+                message=serializer.validated_data['message'],
+                notification_type=serializer.validated_data['notification_type'],
+            )
+            for recipient in recipients
+        ]
+    )
+    log_security_event(request, f'Notification sent to {recipients.count()} users', user=request.user)
+    return Response({'sent_to': recipients.count()}, status=status.HTTP_201_CREATED)

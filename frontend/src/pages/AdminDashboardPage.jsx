@@ -32,7 +32,7 @@ import {
   Send,
   Plus,
 } from 'lucide-react'
-import { fetchAdminDashboardSummary, createNotification, updateSettings, createCategory, updateCategory, deleteCategory } from '../lib/finance'
+import { fetchAdminDashboardSummary, broadcastNotification, updateSettings, createAdminCategory, updateAdminCategory, deleteAdminCategory, updateFeedbackStatus } from '../lib/finance'
 import { registerAccount, updateProfile } from '../lib/auth'
 
 function formatCurrency(value) {
@@ -61,12 +61,6 @@ const menuItems = [
   { key: 'logs', label: 'Security Logs', icon: ShieldAlert },
   { key: 'notifications', label: 'Notifications', icon: Bell },
   { key: 'settings', label: 'Settings', icon: Settings },
-]
-
-const placeholderLogs = [
-  { title: 'Admin login successful', user: 'admin@system.local', time: 'Today, 9:00 AM', status: 'success' },
-  { title: 'Settings updated', user: 'admin@system.local', time: 'Today, 8:30 AM', status: 'success' },
-  { title: 'Failed login attempt', user: 'unknown_user', time: 'Yesterday, 7:42 PM', status: 'failed' },
 ]
 
 export function AdminDashboardPage({ authToken, currentUser, onLogout }) {
@@ -167,7 +161,9 @@ export function AdminDashboardPage({ authToken, currentUser, onLogout }) {
             )}
             {activeSection === 'budgets' && <BudgetManagementSection budgets={budgets} />}
             {activeSection === 'reports' && <ReportsSection summary={summary} transactions={transactions} />}
-            {activeSection === 'feedback' && <FeedbackSection feedback={feedback} />}
+            {activeSection === 'feedback' && (
+              <FeedbackSection feedback={feedback} authToken={authToken} onRefresh={refreshDashboard} />
+            )}
             {activeSection === 'logs' && <SecurityLogsSection logs={logs} />}
             {activeSection === 'notifications' && (
               <NotificationsSection
@@ -766,13 +762,16 @@ function CategoryManagementSection({ categories = [], authToken, onRefresh }) {
     try {
       const data = {
         name: categoryForm.name.trim(),
+        category_type: categoryForm.category_type,
+        color: categoryForm.color,
+        icon: categoryForm.icon.trim() || 'wallet',
       }
 
       if (editingCategory) {
-        await updateCategory(authToken, editingCategory.id, data)
+        await updateAdminCategory(authToken, editingCategory.id, data)
         setStatus({ type: 'success', text: 'Category updated successfully.' })
       } else {
-        await createCategory(authToken, data)
+        await createAdminCategory(authToken, data)
         setStatus({ type: 'success', text: 'Category created successfully.' })
       }
 
@@ -796,7 +795,7 @@ function CategoryManagementSection({ categories = [], authToken, onRefresh }) {
     setStatus(null)
 
     try {
-      await deleteCategory(authToken, category.id)
+      await deleteAdminCategory(authToken, category.id)
       setStatus({ type: 'success', text: 'Category deleted successfully.' })
       if (typeof onRefresh === 'function') {
         await onRefresh()
@@ -1108,7 +1107,25 @@ function ReportsSection({ summary, transactions = [] }) {
   )
 }
 
-function FeedbackSection({ feedback = [] }) {
+function FeedbackSection({ feedback = [], authToken, onRefresh }) {
+  const [updatingId, setUpdatingId] = useState(null)
+  const [error, setError] = useState('')
+
+  const toggleStatus = async (item) => {
+    setError('')
+    setUpdatingId(item.id)
+    try {
+      await updateFeedbackStatus(authToken, item.id, item.status === 'resolved' ? 'unresolved' : 'resolved')
+      if (typeof onRefresh === 'function') {
+        await onRefresh()
+      }
+    } catch (err) {
+      setError(err.message || 'Unable to update feedback.')
+    } finally {
+      setUpdatingId(null)
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHero
@@ -1116,6 +1133,8 @@ function FeedbackSection({ feedback = [] }) {
         description="Read user feedback, complaints, suggestions, and support requests."
         icon={MessageSquare}
       />
+
+      {error ? <div className="rounded-2xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{error}</div> : null}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {feedback.length > 0 ? (
@@ -1137,7 +1156,15 @@ function FeedbackSection({ feedback = [] }) {
                 {item.message}
               </p>
 
-              <div className="mt-5 flex justify-end">
+              <div className="mt-5 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => toggleStatus(item)}
+                  disabled={updatingId === item.id}
+                  className="rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                >
+                  {item.status === 'resolved' ? 'Mark unresolved' : 'Mark resolved'}
+                </button>
                 <a
                   href={item.email ? `mailto:${item.email}?subject=Sinop admin response` : '#'}
                   className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold text-white ${
@@ -1210,15 +1237,21 @@ function SecurityLogsSection({ logs = [] }) {
 }
 
 function NotificationsSection({ notifications = [], authToken, onRefresh }) {
-  const [notificationType, setNotificationType] = useState('System Announcement')
+  const [notificationType, setNotificationType] = useState('system')
+  const [title, setTitle] = useState('')
   const [message, setMessage] = useState('')
   const [status, setStatus] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleSendNotification = async (event) => {
     event.preventDefault()
-    if (!message.trim()) {
-      setStatus({ type: 'error', text: 'Please enter a notification message.' })
+    if (!title.trim() || !message.trim()) {
+      setStatus({ type: 'error', text: 'Please enter a title and a message.' })
+      return
+    }
+
+    const confirmed = window.confirm('Send this notification to every user?')
+    if (!confirmed) {
       return
     }
 
@@ -1226,13 +1259,14 @@ function NotificationsSection({ notifications = [], authToken, onRefresh }) {
     setStatus(null)
 
     try {
-      await createNotification(authToken, {
-        title: notificationType,
+      const result = await broadcastNotification(authToken, {
+        title: title.trim(),
         message: message.trim(),
         notification_type: notificationType,
       })
+      setTitle('')
       setMessage('')
-      setStatus({ type: 'success', text: 'Notification sent successfully.' })
+      setStatus({ type: 'success', text: `Notification sent to ${result?.sent_to ?? 0} users.` })
       if (typeof onRefresh === 'function') {
         onRefresh()
       }
@@ -1294,10 +1328,21 @@ function NotificationsSection({ notifications = [], authToken, onRefresh }) {
                 onChange={(e) => setNotificationType(e.target.value)}
                 className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-600"
               >
-                <option>Budget Limit Alert</option>
-                <option>System Announcement</option>
-                <option>Security Alert</option>
+                <option value="system">System Announcement</option>
+                <option value="security">Security Alert</option>
+                <option value="budget">Budget Alert</option>
               </select>
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm font-bold text-slate-700">Title</label>
+              <input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={255}
+                className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-600"
+                placeholder="Short title users will see"
+              />
             </div>
 
             <div>
@@ -1520,7 +1565,7 @@ function RecentUsers({ users }) {
 }
 
 function ActivityFeed({ logs = [] }) {
-  const feedItems = logs.length > 0 ? logs.slice(0, 5) : placeholderLogs
+  const feedItems = logs.slice(0, 5)
 
   return (
     <div className="rounded-[2rem] border border-slate-200 bg-white shadow-sm">
@@ -1530,6 +1575,9 @@ function ActivityFeed({ logs = [] }) {
       </div>
 
       <div className="divide-y divide-slate-100">
+        {feedItems.length === 0 ? (
+          <div className="p-8 text-center text-sm font-medium text-slate-400">No activity recorded yet.</div>
+        ) : null}
         {feedItems.map((log, index) => (
           <div key={log.id || index} className="flex gap-3 p-5">
             <div className="mt-1 h-2.5 w-2.5 rounded-full bg-blue-600" />

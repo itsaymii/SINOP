@@ -3,6 +3,10 @@ from rest_framework.routers import DefaultRouter
 
 from .views import (
     AdminDashboardView,
+    AdminDefaultCategoryViewSet,
+    AdminFeedbackViewSet,
+    admin_broadcast_notification,
+    submit_feedback,
     BillReminderViewSet,
     BudgetViewSet,
     CategoryViewSet,
@@ -34,6 +38,8 @@ router.register('goals', SavingsGoalViewSet, basename='goal')
 router.register('notifications', NotificationViewSet, basename='notification')
 router.register('recurring-transactions', RecurringTransactionViewSet, basename='recurring-transaction')
 router.register('dashboard-widgets', DashboardWidgetViewSet, basename='dashboard-widget')
+router.register('admin/categories', AdminDefaultCategoryViewSet, basename='admin-category')
+router.register('admin/feedback', AdminFeedbackViewSet, basename='admin-feedback')
 
 urlpatterns = [
     path('health/', health_check, name='health-check'),
@@ -45,5 +51,7 @@ urlpatterns = [
     path('auth/password-reset/confirm/', password_reset_confirm, name='password-reset-confirm'),
     path('settings/', UserSettingsView.as_view(), name='user-settings'),
     path('admin/dashboard/', AdminDashboardView.as_view(), name='admin-dashboard'),
+    path('admin/notifications/broadcast/', admin_broadcast_notification, name='admin-broadcast'),
+    path('feedback/', submit_feedback, name='feedback'),
     path('', include(router.urls)),
 ]

@@ -10,7 +10,7 @@ from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
-from .models import Category, DashboardWidget, FinancialAccount, Transaction, UserProfile
+from .models import Category, DashboardWidget, Feedback, FinancialAccount, Notification, SecurityLog, Transaction, UserProfile
 
 
 class AuthApiTests(APITestCase):
@@ -514,3 +514,91 @@ class PasswordResetTests(APITestCase):
 
 		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 		self.assertIn('new_password', response.data)
+
+
+class AdminPageTests(APITestCase):
+	def setUp(self):
+		cache.clear()
+		self.admin = User.objects.create_user(username='boss@example.com', email='boss@example.com', password='SinopSecurePass123!', is_staff=True)
+		self.user = User.objects.create_user(username='dina@example.com', email='dina@example.com', password='SinopSecurePass123!')
+		self.admin_token = Token.objects.create(user=self.admin)
+		self.user_token = Token.objects.create(user=self.user)
+
+	def tearDown(self):
+		cache.clear()
+
+	def as_admin(self):
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {self.admin_token.key}')
+
+	def as_user(self):
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {self.user_token.key}')
+
+	def test_admin_creates_default_category_that_users_can_see_but_not_change(self):
+		self.as_admin()
+		response = self.client.post('/api/admin/categories/', {'name': 'Tuition', 'category_type': 'expense', 'color': '#123456', 'icon': 'book'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+		category = Category.objects.get(id=response.data['id'])
+		self.assertIsNone(category.user)
+		self.assertTrue(category.is_default)
+		self.assertEqual(category.color, '#123456')
+
+		self.as_user()
+		listed = self.client.get('/api/categories/')
+		names = [item['name'] for item in (listed.data['results'] if isinstance(listed.data, dict) else listed.data)]
+		self.assertIn('Tuition', names)
+		self.assertEqual(self.client.patch(f'/api/categories/{category.id}/', {'name': 'Mine'}, format='json').status_code, status.HTTP_404_NOT_FOUND)
+		self.assertEqual(self.client.delete(f'/api/categories/{category.id}/').status_code, status.HTTP_404_NOT_FOUND)
+
+	def test_regular_user_cannot_use_admin_endpoints(self):
+		self.as_user()
+		self.assertEqual(self.client.post('/api/admin/categories/', {'name': 'X'}, format='json').status_code, status.HTTP_403_FORBIDDEN)
+		self.assertEqual(self.client.post('/api/admin/notifications/broadcast/', {'notification_type': 'system', 'title': 'Hi', 'message': 'Hello'}, format='json').status_code, status.HTTP_403_FORBIDDEN)
+		self.assertEqual(self.client.get('/api/admin/feedback/').status_code, status.HTTP_403_FORBIDDEN)
+
+	def test_broadcast_reaches_every_regular_user(self):
+		User.objects.create_user(username='gone@example.com', email='gone@example.com', password='x', is_active=False)
+		self.as_admin()
+		response = self.client.post('/api/admin/notifications/broadcast/', {'notification_type': 'system', 'title': 'Maintenance', 'message': 'Saturday night'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+		self.assertEqual(response.data['sent_to'], 1)
+		self.assertEqual(Notification.objects.filter(user=self.user, notification_type='system', title='Maintenance').count(), 1)
+		self.assertFalse(Notification.objects.filter(user=self.admin).exists())
+
+		bad = self.client.post('/api/admin/notifications/broadcast/', {'notification_type': 'System Announcement', 'title': 'x', 'message': 'y'}, format='json')
+		self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+
+	def test_anyone_can_send_feedback_and_admin_can_resolve_it(self):
+		response = self.client.post('/api/feedback/', {'email': 'guest@example.com', 'message': 'The export button is missing.'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+		feedback = Feedback.objects.get()
+		self.assertIsNone(feedback.user)
+
+		too_short = self.client.post('/api/feedback/', {'email': 'guest@example.com', 'message': 'hi'}, format='json')
+		self.assertEqual(too_short.status_code, status.HTTP_400_BAD_REQUEST)
+
+		self.as_admin()
+		resolved = self.client.patch(f'/api/admin/feedback/{feedback.id}/', {'status': 'resolved'}, format='json')
+		self.assertEqual(resolved.status_code, status.HTTP_200_OK)
+		feedback.refresh_from_db()
+		self.assertEqual(feedback.status, 'resolved')
+		self.assertEqual(self.client.patch(f'/api/admin/feedback/{feedback.id}/', {'status': 'deleted'}, format='json').status_code, status.HTTP_400_BAD_REQUEST)
+
+	def test_logins_are_recorded_in_security_logs(self):
+		self.client.post('/api/auth/login/', {'email': 'dina@example.com', 'password': 'wrong-password'}, format='json')
+		self.client.post('/api/auth/login/', {'email': 'dina@example.com', 'password': 'SinopSecurePass123!'}, format='json')
+		self.client.post('/api/auth/login/', {'email': 'boss@example.com', 'password': 'SinopSecurePass123!'}, format='json')
+
+		self.assertTrue(SecurityLog.objects.filter(status='failed', title__contains='dina@example.com').exists())
+		self.assertTrue(SecurityLog.objects.filter(status='success', user=self.user, title='Login').exists())
+		self.assertTrue(SecurityLog.objects.filter(status='success', user=self.admin, title='Admin login').exists())
+		self.assertFalse(SecurityLog.objects.filter(title__contains='SinopSecurePass123').exists())
+
+	def test_admin_summary_lists_default_categories_only(self):
+		Category.objects.create(user=None, name='Shared', is_default=True)
+		Category.objects.create(user=self.user, name='Private')
+		self.as_admin()
+		response = self.client.get('/api/admin/dashboard/')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		names = [item['name'] for item in response.data['categories']]
+		self.assertIn('Shared', names)
+		self.assertNotIn('Private', names)

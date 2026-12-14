@@ -534,14 +534,48 @@ class AdminTransactionSerializer(serializers.ModelSerializer):
 
 
 class AdminCategorySerializer(serializers.ModelSerializer):
+    """Shared default categories that every user can pick. Managed by the admin."""
+
     total = serializers.SerializerMethodField()
 
     class Meta:
         model = Category
-        fields = ['id', 'name', 'total']
+        fields = ['id', 'name', 'category_type', 'color', 'icon', 'total']
+        read_only_fields = ['total']
 
     def get_total(self, obj):
         return obj.transactions.count()
+
+    def validate(self, attrs):
+        name = attrs.get('name', getattr(self.instance, 'name', '')).strip()
+        category_type = attrs.get('category_type', getattr(self.instance, 'category_type', 'expense'))
+        duplicates = Category.objects.filter(user__isnull=True, name__iexact=name, category_type=category_type)
+        if self.instance:
+            duplicates = duplicates.exclude(pk=self.instance.pk)
+        if duplicates.exists():
+            raise serializers.ValidationError({'name': 'A default category with this name and type already exists.'})
+        attrs['name'] = name
+        return attrs
+
+
+class AdminBroadcastSerializer(serializers.Serializer):
+    notification_type = serializers.ChoiceField(choices=['system', 'security', 'budget'])
+    title = serializers.CharField(max_length=255)
+    message = serializers.CharField(max_length=2000)
+
+
+class FeedbackCreateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Feedback
+        fields = ['email', 'message']
+
+    def validate_message(self, value):
+        value = value.strip()
+        if len(value) < 5:
+            raise serializers.ValidationError('Please write a little more.')
+        if len(value) > 2000:
+            raise serializers.ValidationError('Please keep it under 2,000 characters.')
+        return value
 
 
 class AdminBudgetSerializer(serializers.ModelSerializer):

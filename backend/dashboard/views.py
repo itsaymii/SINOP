@@ -2,7 +2,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, DecimalField, Sum, Value
+from django.db.models import Count, DecimalField, Q, Sum, Value
 from django.db.models.functions import Coalesce, TruncMonth
 from api.authentication import ExpiringTokenAuthentication
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
@@ -129,7 +129,7 @@ class DashboardSummaryView(APIView):
                 'recent_transactions': TransactionSerializer(transactions[:8], many=True).data,
                 'transactions': TransactionSerializer(transactions[:50], many=True).data,
                 'accounts': FinancialAccountSerializer(accounts, many=True).data,
-                'categories': CategorySerializer(Category.objects.filter(user=user), many=True).data,
+                'categories': CategorySerializer(Category.objects.filter(Q(user=user) | Q(user__isnull=True)), many=True).data,
                 'budgets': budget_progress,
                 'goals': SavingsGoalSerializer(goals, many=True).data,
                 'bills': BillReminderSerializer(bills, many=True).data,
@@ -175,7 +175,7 @@ class AdminDashboardSummaryView(APIView):
         total_active_users = User.objects.filter(is_active=True).count()
         total_accounts = FinancialAccount.objects.count()
         total_transactions = Transaction.objects.count()
-        total_categories = Category.objects.count()
+        total_categories = Category.objects.filter(user__isnull=True).count()
         total_budgets = Budget.objects.count()
         total_goals = SavingsGoal.objects.count()
         total_feedback = Feedback.objects.count()
@@ -199,10 +199,10 @@ class AdminDashboardSummaryView(APIView):
 
         recent_users = User.objects.order_by('-date_joined')[:5]
         recent_transactions = Transaction.objects.select_related('user', 'category').order_by('-transaction_date')[:10]
-        categories = Category.objects.annotate(total=Count('transactions')).order_by('-total')[:8]
+        categories = Category.objects.filter(user__isnull=True).order_by('category_type', 'name')
         budgets = Budget.objects.select_related('category').all()[:8]
-        feedbacks = Feedback.objects.order_by('-created_at')[:8]
-        logs = SecurityLog.objects.order_by('-created_at')[:8]
+        feedbacks = Feedback.objects.select_related('user__profile').order_by('-created_at')[:50]
+        logs = SecurityLog.objects.select_related('user').order_by('-created_at')[:50]
         notifications = Notification.objects.order_by('-created_at')[:8]
 
         return Response(
