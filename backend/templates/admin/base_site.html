@@ -1,0 +1,174 @@
+{% extends "admin/base.html" %}
+{% load i18n %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  /* SINOP colours for the built-in Django admin, so it matches the app. */
+  :root,
+  html[data-theme="light"] {
+    --primary: #d1fae5;
+    --secondary: #0f766e;
+    --accent: #a7f3d0;
+    --primary-fg: #ffffff;
+    --body-fg: #1e293b;
+    --body-bg: #ffffff;
+    --body-quiet-color: #64748b;
+    --body-medium-color: #334155;
+    --body-loud-color: #0f172a;
+    --header-color: #ecfdf5;
+    --header-branding-color: #ffffff;
+    --header-bg: #0f766e;
+    --header-link-color: #ecfdf5;
+    --breadcrumbs-fg: #065f46;
+    --breadcrumbs-link-fg: #047857;
+    --breadcrumbs-bg: #ecfdf5;
+    --link-fg: #047857;
+    --link-hover-color: #065f46;
+    --link-selected-fg: #0f766e;
+    --hairline-color: #e2e8f0;
+    --border-color: #cbd5e1;
+    --darkened-bg: #f8fafc;
+    --selected-bg: #ecfdf5;
+    --selected-row: #f0fdf4;
+    --button-fg: #ffffff;
+    --button-bg: #16a34a;
+    --button-hover-bg: #15803d;
+    --default-button-bg: #0f766e;
+    --default-button-hover-bg: #115e59;
+    --object-tools-bg: #0f766e;
+    --object-tools-hover-bg: #115e59;
+    --font-family-primary: "Satoshi", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --primary: #064e3b;
+      --body-bg: #0b1412;
+      --darkened-bg: #111d1a;
+      --breadcrumbs-bg: #064e3b;
+      --breadcrumbs-fg: #a7f3d0;
+      --breadcrumbs-link-fg: #d1fae5;
+      --link-fg: #6ee7b7;
+      --link-hover-color: #a7f3d0;
+      --selected-row: #053b30;
+    }
+  }
+
+  html[data-theme="dark"] {
+    --primary: #064e3b;
+    --body-bg: #0b1412;
+    --darkened-bg: #111d1a;
+    --breadcrumbs-bg: #064e3b;
+    --breadcrumbs-fg: #a7f3d0;
+    --breadcrumbs-link-fg: #d1fae5;
+    --link-fg: #6ee7b7;
+    --link-hover-color: #a7f3d0;
+    --selected-row: #053b30;
+  }
+
+  #header {
+    background: linear-gradient(135deg, #16a34a 0%, #0f766e 100%);
+    padding: 14px 32px;
+  }
+
+  #site-name a {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+
+  .sinop-mark {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: 800;
+  }
+
+  .module {
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .module h2,
+  .module caption,
+  .inline-group h2 {
+    background: #ecfdf5;
+    color: #065f46;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+  }
+
+  html[data-theme="dark"] .module h2,
+  html[data-theme="dark"] .module caption {
+    background: #064e3b;
+    color: #d1fae5;
+  }
+
+  .button,
+  input[type="submit"],
+  input[type="button"],
+  .submit-row input,
+  a.button {
+    border-radius: 10px;
+  }
+
+  #changelist-filter {
+    border-radius: 16px;
+  }
+
+  .sinop-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 14px;
+    margin: 0 0 24px;
+  }
+
+  .sinop-stat {
+    border: 1px solid var(--hairline-color);
+    border-radius: 18px;
+    padding: 16px 18px;
+    background: var(--body-bg);
+    box-shadow: 0 10px 30px -20px rgba(15, 118, 110, 0.45);
+  }
+
+  .sinop-stat span {
+    display: block;
+    color: var(--body-quiet-color);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  .sinop-stat strong {
+    display: block;
+    margin-top: 8px;
+    color: var(--body-loud-color);
+    font-size: 26px;
+    font-weight: 700;
+  }
+
+  .sinop-intro {
+    margin: 0 0 20px;
+    color: var(--body-quiet-color);
+  }
+</style>
+{% endblock %}
+
+{% block branding %}
+<div id="site-name"><a href="{% url 'admin:index' %}"><span class="sinop-mark">S</span>{{ site_header|default:_('Django administration') }}</a></div>
+{% if user.is_anonymous %}
+  {% include "admin/color_theme_toggle.html" %}
+{% endif %}
+{% endblock %}
+
+{% block nav-global %}{% endblock %}

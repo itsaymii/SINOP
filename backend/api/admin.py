@@ -1,18 +1,20 @@
 from django.contrib import admin
 from django.contrib.auth import get_user_model
-from django.db.models import DecimalField, Sum, Value
-from django.db.models.functions import Coalesce
+from django.contrib.auth.admin import UserAdmin
 
 from .models import (
     BillReminder,
+    BroadcastNotification,
     Budget,
     Category,
     DashboardWidget,
+    Feedback,
     FinancialAccount,
     IncomeSource,
     Notification,
     RecurringTransaction,
     SavingsGoal,
+    SecurityLog,
     Transaction,
     UserProfile,
     UserSettings,
@@ -22,22 +24,20 @@ User = get_user_model()
 
 
 class SinopAdminSite(admin.AdminSite):
-    site_header = 'Sinop Administration'
+    site_header = 'Sinop Admin'
     site_title = 'Sinop Admin'
-    index_title = 'Sinop dashboard'
-    index_template = 'admin/index.html'
+    index_title = 'Overview'
 
     def index(self, request, extra_context=None):
         extra_context = extra_context or {}
+        members = User.objects.filter(is_staff=False)
         extra_context.update({
-            'total_users': User.objects.count(),
-            'active_users': User.objects.filter(is_active=True).count(),
+            'total_users': members.count(),
+            'active_users': members.filter(is_active=True).count(),
             'total_accounts': FinancialAccount.objects.count(),
             'total_transactions': Transaction.objects.count(),
-            'total_categories': Category.objects.count(),
-            'total_notifications': Notification.objects.count(),
-            'net_balance': FinancialAccount.objects.aggregate(total=Coalesce(Sum('balance'), Value(0, output_field=DecimalField())))['total'] or 0,
-            'recent_users': User.objects.order_by('-date_joined')[:5],
+            'total_categories': Category.objects.filter(user__isnull=True).count(),
+            'open_feedback': Feedback.objects.filter(status='unresolved').count(),
         })
         return super().index(request, extra_context=extra_context)
 
@@ -81,6 +81,17 @@ class TransactionAdmin(admin.ModelAdmin):
     list_filter = ('transaction_type', 'transaction_date', 'is_auto_generated')
     autocomplete_fields = ('account', 'category', 'transfer_account', 'recurring_template')
 
+    # Adding, changing or deleting a transaction here would skip the account
+    # balance update that the app does, so this page is for reading only.
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
 
 class BudgetAdmin(admin.ModelAdmin):
     list_display = ('user', 'category', 'month', 'amount', 'alert_threshold')
@@ -118,6 +129,43 @@ class DashboardWidgetAdmin(admin.ModelAdmin):
     list_filter = ('is_visible',)
 
 
+class FeedbackAdmin(admin.ModelAdmin):
+    list_display = ('email', 'status', 'created_at')
+    search_fields = ('email', 'message')
+    list_filter = ('status',)
+
+
+class SecurityLogAdmin(admin.ModelAdmin):
+    list_display = ('title', 'user', 'ip_address', 'status', 'created_at')
+    search_fields = ('title', 'user__email', 'ip_address')
+    list_filter = ('status',)
+
+    # The security log is a record, so nobody edits or deletes it here.
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class BroadcastNotificationAdmin(admin.ModelAdmin):
+    list_display = ('title', 'notification_type', 'recipients_count', 'sent_by', 'created_at')
+    search_fields = ('title', 'message')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+admin_site.register(User, UserAdmin)
+admin_site.register(Feedback, FeedbackAdmin)
+admin_site.register(SecurityLog, SecurityLogAdmin)
+admin_site.register(BroadcastNotification, BroadcastNotificationAdmin)
 admin_site.register(UserProfile, UserProfileAdmin)
 admin_site.register(UserSettings, UserSettingsAdmin)
 admin_site.register(FinancialAccount, FinancialAccountAdmin)

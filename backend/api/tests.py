@@ -822,6 +822,29 @@ class AdminDashboardDataTests(APITestCase):
 			self.assertEqual(self.client.get(url).status_code, status.HTTP_403_FORBIDDEN, url)
 
 
+class DjangoAdminSiteTests(APITestCase):
+	def setUp(self):
+		self.owner = User.objects.create_superuser(username='root@example.com', email='root@example.com', password='SinopSecurePass123!')
+		self.client.force_login(self.owner)
+
+	def test_admin_home_uses_sinop_theme_and_figures(self):
+		Feedback.objects.create(email='a@example.com', message='Please add dark mode')
+		response = self.client.get('/admin/')
+		self.assertEqual(response.status_code, 200)
+		page = response.content.decode()
+		self.assertIn('Sinop Admin', page)
+		self.assertIn('sinop-stats', page)
+		self.assertIn('#0f766e', page)
+		self.assertIn('Open feedback', page)
+
+	def test_every_admin_list_page_opens(self):
+		for path in ['auth/user', 'api/transaction', 'api/feedback', 'api/securitylog', 'api/broadcastnotification', 'api/category', 'api/budget']:
+			self.assertEqual(self.client.get(f'/admin/{path}/').status_code, 200, path)
+
+	def test_transactions_cannot_be_changed_from_django_admin(self):
+		self.assertEqual(self.client.get('/admin/api/transaction/add/').status_code, 403)
+
+
 class AutomationTests(APITestCase):
 	def setUp(self):
 		from datetime import date
