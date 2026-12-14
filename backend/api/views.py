@@ -12,6 +12,7 @@ from django.db.models.functions import Coalesce, TruncMonth
 from rest_framework import permissions, status, viewsets
 from .authentication import ExpiringTokenAuthentication, issue_token
 from rest_framework.authtoken.models import Token
+from rest_framework.exceptions import ValidationError
 from rest_framework.decorators import action, api_view, authentication_classes, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -302,6 +303,13 @@ class CategoryViewSet(UserOwnedModelViewSet):
     serializer_class = CategorySerializer
 
 
+def parse_query_date(value, name):
+    try:
+        return date.fromisoformat(value)
+    except ValueError as error:
+        raise ValidationError({name: 'Use a date like 2026-12-31.'}) from error
+
+
 class TransactionViewSet(UserOwnedModelViewSet):
     queryset = Transaction.objects.select_related('account', 'category', 'transfer_account').all()
     serializer_class = TransactionSerializer
@@ -316,13 +324,17 @@ class TransactionViewSet(UserOwnedModelViewSet):
         sort = self.request.query_params.get('sort', '-transaction_date')
 
         if transaction_type:
+            if transaction_type not in dict(Transaction.TRANSACTION_TYPE_CHOICES):
+                raise ValidationError({'type': 'Use income, expense or transfer.'})
             queryset = queryset.filter(transaction_type=transaction_type)
         if category:
-            queryset = queryset.filter(category_id=category)
+            if not category.isdigit():
+                raise ValidationError({'category': 'Category must be a number.'})
+            queryset = queryset.filter(category_id=int(category))
         if start_date:
-            queryset = queryset.filter(transaction_date__gte=start_date)
+            queryset = queryset.filter(transaction_date__gte=parse_query_date(start_date, 'start_date'))
         if end_date:
-            queryset = queryset.filter(transaction_date__lte=end_date)
+            queryset = queryset.filter(transaction_date__lte=parse_query_date(end_date, 'end_date'))
         if search:
             queryset = queryset.filter(Q(notes__icontains=search) | Q(category__name__icontains=search))
 

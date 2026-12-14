@@ -270,6 +270,11 @@ class TransactionBalanceTests(APITestCase):
 		self.assertEqual(str(self.wallet.balance), '1250.00')
 		self.assertEqual(str(self.savings.balance), '550.00')
 
+	def test_bad_filter_values_give_400_not_500(self):
+		for query in ['category=abc', 'start_date=not-a-date', 'end_date=2026-13-40', 'type=gift']:
+			response = self.client.get(f'/api/transactions/?{query}')
+			self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, query)
+
 	def test_deleting_transaction_keeps_current_balance(self):
 		create_response = self.client.post(
 			'/api/transactions/',
