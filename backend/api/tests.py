@@ -1260,3 +1260,36 @@ class UserPagesApiTests(APITestCase):
 		self.assertEqual(duplicate.status_code, status.HTTP_400_BAD_REQUEST)
 		income_budget = self.client.post('/api/budgets/', {'category': self.salary.id, 'month': month, 'amount': '2000'}, format='json')
 		self.assertEqual(income_budget.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class DefaultCategoryTests(APITestCase):
+	"""A new user gets the shared starter categories without adding any."""
+
+	def setUp(self):
+		self.user = User.objects.create_user(username='new@example.com', email='new@example.com', password='SinopSecurePass123!')
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=self.user).key}')
+
+	def test_new_user_sees_starter_categories_of_both_types(self):
+		response = self.client.get('/api/categories/')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		rows = response.data['results'] if isinstance(response.data, dict) else response.data
+		names = {(row['category_type'], row['name']) for row in rows}
+		self.assertIn(('expense', 'Food & Dining'), names)
+		self.assertIn(('income', 'Salary'), names)
+		self.assertTrue(all(row['is_default'] for row in rows))
+		self.assertEqual(len(rows), 24)
+
+	def test_user_cannot_change_a_starter_category(self):
+		food = Category.objects.get(user__isnull=True, name='Food & Dining', category_type='expense')
+		self.assertEqual(self.client.patch(f'/api/categories/{food.id}/', {'name': 'Mine'}, format='json').status_code, status.HTTP_404_NOT_FOUND)
+		self.assertEqual(self.client.delete(f'/api/categories/{food.id}/').status_code, status.HTTP_404_NOT_FOUND)
+
+	def test_user_can_record_an_expense_with_a_starter_category(self):
+		from datetime import date
+		account = FinancialAccount.objects.create(user=self.user, name='Wallet', account_type='cash', balance='1000.00')
+		food = Category.objects.get(user__isnull=True, name='Food & Dining', category_type='expense')
+		response = self.client.post('/api/transactions/', {
+			'transaction_type': 'expense', 'amount': '150.00', 'account': account.id,
+			'category': food.id, 'transaction_date': date.today().isoformat(), 'notes': '',
+		}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
