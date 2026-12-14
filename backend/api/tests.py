@@ -275,25 +275,83 @@ class TransactionBalanceTests(APITestCase):
 			response = self.client.get(f'/api/transactions/?{query}')
 			self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, query)
 
-	def test_deleting_transaction_keeps_current_balance(self):
-		create_response = self.client.post(
+	def _create_expense(self, amount='100', account=None):
+		response = self.client.post(
 			'/api/transactions/',
 			{
-				'account': self.wallet.id,
+				'account': (account or self.wallet).id,
 				'category': self.expense_category.id,
-				'amount': '100',
+				'amount': amount,
 				'transaction_type': 'expense',
 				'transaction_date': '2026-04-05',
 			},
 			format='json',
 		)
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+		return response.data
 
-		self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
-		delete_response = self.client.delete(f"/api/transactions/{create_response.data['id']}/")
+	def test_deleting_transaction_restores_balance(self):
+		created = self._create_expense('100')
+		self.wallet.refresh_from_db()
+		self.assertEqual(str(self.wallet.balance), '1400.00')
+
+		delete_response = self.client.delete(f"/api/transactions/{created['id']}/")
 
 		self.assertEqual(delete_response.status_code, status.HTTP_204_NO_CONTENT)
 		self.wallet.refresh_from_db()
-		self.assertEqual(str(self.wallet.balance), '1400.00')
+		self.assertEqual(str(self.wallet.balance), '1500.00')
+
+	def test_deleting_transfer_restores_both_accounts(self):
+		response = self.client.post(
+			'/api/transactions/',
+			{
+				'account': self.wallet.id,
+				'transfer_account': self.savings.id,
+				'amount': '250',
+				'transaction_type': 'transfer',
+				'transaction_date': '2026-04-05',
+			},
+			format='json',
+		)
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+		self.client.delete(f"/api/transactions/{response.data['id']}/")
+
+		self.wallet.refresh_from_db()
+		self.savings.refresh_from_db()
+		self.assertEqual(str(self.wallet.balance), '1500.00')
+		self.assertEqual(str(self.savings.balance), '300.00')
+
+	def test_editing_amount_with_full_payload_updates_balance_once(self):
+		created = self._create_expense('100')
+		payload = {
+			'account': self.wallet.id,
+			'category': self.expense_category.id,
+			'amount': '50',
+			'transaction_type': 'expense',
+			'transaction_date': '2026-04-05',
+		}
+
+		response = self.client.put(f"/api/transactions/{created['id']}/", payload, format='json')
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.wallet.refresh_from_db()
+		self.assertEqual(str(self.wallet.balance), '1450.00')
+
+	def test_moving_transaction_to_another_account_moves_balance(self):
+		created = self._create_expense('100')
+
+		response = self.client.patch(
+			f"/api/transactions/{created['id']}/",
+			{'account': self.savings.id},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.wallet.refresh_from_db()
+		self.savings.refresh_from_db()
+		self.assertEqual(str(self.wallet.balance), '1500.00')
+		self.assertEqual(str(self.savings.balance), '200.00')
 
 
 class CrossUserAccessTests(APITestCase):

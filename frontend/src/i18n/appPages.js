@@ -139,7 +139,7 @@ export const appPageTranslations = {
     'app.settings.liabilityHint': 'Para sa credit at loan, ilagay ang halagang utang mo pa para maibawas ito ng dashboard sa kabuuang balanse mo.',
     'app.settings.noAccounts': 'Wala pang account. Idagdag dito ang una mong wallet, savings, credit, o loan account.',
 
-    'app.transactions.confirmDelete': 'Burahin ang transaksyong ito?',
+    'app.transactions.confirmDelete': 'Burahin ang transaksyong ito? Ibabalik ang balanse ng account na parang hindi ito nangyari.',
 
     // Planning page (budgets, goals, bills, income, recurring) and notifications
     'app.common.save': 'I-save',
@@ -356,7 +356,7 @@ export const appPageTranslations = {
     'app.settings.liabilityHint': 'For credit and loans, enter the amount you still owe so the dashboard can subtract it from your total balance.',
     'app.settings.noAccounts': 'No accounts yet. Add your first wallet, savings, credit, or loan account here.',
 
-    'app.transactions.confirmDelete': 'Delete this transaction?',
+    'app.transactions.confirmDelete': 'Delete this transaction? The account balance will be put back as if it never happened.',
 
     // Planning page (budgets, goals, bills, income, recurring) and notifications
     'app.common.save': 'Save',

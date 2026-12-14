@@ -8,6 +8,7 @@ from django.core.cache import cache
 from django.core.mail import send_mail
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
+from django.db import transaction as db_transaction
 from django.db.models import Q
 from rest_framework import permissions, status, viewsets
 from .authentication import ExpiringTokenAuthentication, issue_token
@@ -55,6 +56,7 @@ from .serializers import (
     TransactionSerializer,
     UserSerializer,
     UserSettingsSerializer,
+    reverse_transaction_effect,
 )
 from .automation import next_date, process_due_items
 from .services import bootstrap_user_data, ensure_settings
@@ -375,6 +377,13 @@ def parse_query_date(value, name):
 class TransactionViewSet(UserOwnedModelViewSet):
     queryset = Transaction.objects.select_related('account', 'category', 'transfer_account').all()
     serializer_class = TransactionSerializer
+
+    @db_transaction.atomic
+    def perform_destroy(self, instance):
+        # Undo the transaction's effect on its account(s) before removing it,
+        # so balances match the transactions that are left.
+        reverse_transaction_effect(instance)
+        instance.delete()
 
     def get_queryset(self):
         queryset = super().get_queryset()

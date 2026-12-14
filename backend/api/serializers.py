@@ -6,7 +6,8 @@ from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction as db_transaction
-from django.db.models import Q, Sum
+from django.db.models import F, Q, Sum
+from django.utils import timezone
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from rest_framework import serializers
@@ -78,8 +79,14 @@ def apply_account_flow(account, amount, direction):
     if direction == 'outflow':
         multiplier *= Decimal('-1')
 
-    account.balance = Decimal(account.balance) + (amount * multiplier)
-    account.save(update_fields=['balance', 'updated_at'])
+    # Update the row in the database itself, so two changes to the same account
+    # (for example undoing and redoing an edited transaction) never overwrite
+    # each other through a stale copy of the account.
+    type(account).objects.filter(pk=account.pk).update(
+        balance=F('balance') + (amount * multiplier),
+        updated_at=timezone.now(),
+    )
+    account.refresh_from_db(fields=['balance', 'updated_at'])
 
 
 def apply_transaction_effect(instance):
