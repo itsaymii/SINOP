@@ -223,12 +223,25 @@ export function setUserActive(token, id, isActive) {
   return request(token, `/admin/users/${id}/`, { method: 'PATCH', body: JSON.stringify({ is_active: isActive }) })
 }
 
-export function fetchAdminTransactions(token, query) {
-  return request(token, withQuery('/admin/transactions/', query))
+export function fetchAdminUser(token, id) {
+  return request(token, `/admin/users/${id}/`)
 }
 
-export function fetchAdminBudgets(token, query) {
-  return request(token, withQuery('/admin/budgets/', query))
+export function updateAdminUser(token, id, payload) {
+  return request(token, `/admin/users/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
+}
+
+export function resetUserPassword(token, id, password) {
+  return request(token, `/admin/users/${id}/set-password/`, { method: 'POST', body: JSON.stringify({ password }) })
+}
+
+// The backend deletes only when `confirm` is the user's own email.
+export function deleteAdminUser(token, id, confirmEmail) {
+  return request(token, withQuery(`/admin/users/${id}/`, { confirm: confirmEmail }), { method: 'DELETE' })
+}
+
+export function fetchAdminAnalytics(token, query) {
+  return request(token, withQuery('/admin/analytics/', query))
 }
 
 export function fetchAdminLogs(token, query) {

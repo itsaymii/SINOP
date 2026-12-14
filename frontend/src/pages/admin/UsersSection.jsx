@@ -1,22 +1,26 @@
 import { useCallback, useState } from 'react'
-import { UserPlus, Users } from 'lucide-react'
+import { Settings2, UserPlus, Users } from 'lucide-react'
 
 import { useLanguage } from '../../i18n/LanguageContext'
 import { createAdminUser, fetchAdminUsers, setUserActive } from '../../lib/finance'
 import { numberText, shortDate } from './format'
 import { useAdminList } from './useAdminList'
+import { UserDetailDialog } from './UserDetailDialog'
 import { Avatar, Badge, Button, Card, CardHeader, Cell, FormField, ListState, Modal, Notice, PageHeader, Pagination, SearchBox, SelectBox, Table, fieldClass } from './ui'
 
 export function UsersSection({ authToken, onSummaryChange }) {
   const { t, language } = useLanguage()
   const [search, setSearch] = useState('')
   const [state, setState] = useState('')
+  const [activity, setActivity] = useState('')
   const [notice, setNotice] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [isAdding, setIsAdding] = useState(false)
+  const [openUserId, setOpenUserId] = useState(null)
 
   const fetcher = useCallback((query) => fetchAdminUsers(authToken, query), [authToken])
-  const list = useAdminList(fetcher, { search: search.trim(), status: state })
+  const list = useAdminList(fetcher, { search: search.trim(), status: state, activity })
+  const filtered = Boolean(search || state || activity)
 
   async function toggle(user) {
     if (user.is_active && !window.confirm(t('admin.users.confirmOff', { email: user.email }))) {
@@ -34,6 +38,18 @@ export function UsersSection({ authToken, onSummaryChange }) {
     } finally {
       setBusyId(null)
     }
+  }
+
+  function replaceRow(updated) {
+    list.setData((current) => ({ ...current, results: current.results.map((row) => (row.id === updated.id ? { ...row, ...updated } : row)) }))
+    onSummaryChange()
+  }
+
+  function handleDeleted(email) {
+    setOpenUserId(null)
+    setNotice({ type: 'success', text: t('admin.users.deleted', { email }) })
+    list.reload()
+    onSummaryChange()
   }
 
   function handleCreated(user) {
@@ -75,6 +91,17 @@ export function UsersSection({ authToken, onSummaryChange }) {
                   { value: 'off', label: t('admin.users.off') },
                 ]}
               />
+              <SelectBox
+                label={t('admin.users.activityFilter')}
+                value={activity}
+                onChange={setActivity}
+                options={[
+                  { value: '', label: t('admin.users.anyActivity') },
+                  { value: 'recent', label: t('admin.users.recent') },
+                  { value: 'quiet', label: t('admin.users.quiet') },
+                  { value: 'never', label: t('admin.users.neverRecorded') },
+                ]}
+              />
             </>
           }
         />
@@ -83,14 +110,14 @@ export function UsersSection({ authToken, onSummaryChange }) {
           error={list.error}
           onRetry={list.reload}
           isEmpty={!list.rows.length}
-          emptyTitle={search || state ? t('admin.common.noMatch') : t('admin.users.empty')}
-          emptyDescription={search || state ? t('admin.common.noMatchHint') : null}
+          emptyTitle={filtered ? t('admin.common.noMatch') : t('admin.users.empty')}
+          emptyDescription={filtered ? t('admin.common.noMatchHint') : null}
         >
           <Table
             headers={[
               { label: t('admin.users.user') },
               { label: t('admin.users.joined') },
-              { label: t('admin.users.lastLogin') },
+              { label: t('admin.users.lastActivity') },
               { label: t('admin.users.activity'), align: 'right' },
               { label: t('admin.common.status') },
               { label: t('admin.common.actions'), align: 'right' },
@@ -108,7 +135,7 @@ export function UsersSection({ authToken, onSummaryChange }) {
                   </div>
                 </Cell>
                 <Cell className="whitespace-nowrap text-slate-600">{shortDate(user.date_joined, language)}</Cell>
-                <Cell className="whitespace-nowrap text-slate-600">{user.last_login ? shortDate(user.last_login, language) : t('admin.users.never')}</Cell>
+                <Cell className="whitespace-nowrap text-slate-600">{user.last_activity ? shortDate(user.last_activity, language) : t('admin.users.never')}</Cell>
                 <Cell align="right" className="whitespace-nowrap text-slate-600">
                   {t('admin.users.activityValue', { accounts: user.account_count, transactions: user.transaction_count })}
                 </Cell>
@@ -116,9 +143,14 @@ export function UsersSection({ authToken, onSummaryChange }) {
                   <Badge tone={user.is_active ? 'emerald' : 'slate'}>{user.is_active ? t('admin.users.active') : t('admin.users.off')}</Badge>
                 </Cell>
                 <Cell align="right">
-                  <Button variant={user.is_active ? 'danger' : 'secondary'} busy={busyId === user.id} onClick={() => toggle(user)} className="px-3 py-1.5 text-xs">
-                    {user.is_active ? t('admin.users.turnOff') : t('admin.users.turnOn')}
-                  </Button>
+                  <div className="flex justify-end gap-2">
+                    <Button variant="secondary" icon={Settings2} onClick={() => setOpenUserId(user.id)} className="px-3 py-1.5 text-xs">
+                      {t('admin.users.manage')}
+                    </Button>
+                    <Button variant={user.is_active ? 'ghost' : 'secondary'} busy={busyId === user.id} onClick={() => toggle(user)} className="px-3 py-1.5 text-xs">
+                      {user.is_active ? t('admin.users.turnOff') : t('admin.users.turnOn')}
+                    </Button>
+                  </div>
                 </Cell>
               </tr>
             ))}
@@ -126,6 +158,10 @@ export function UsersSection({ authToken, onSummaryChange }) {
         </ListState>
         <Pagination page={list.page} count={list.count} pageSize={list.pageSize} onPage={list.setPage} />
       </Card>
+
+      {openUserId ? (
+        <UserDetailDialog authToken={authToken} userId={openUserId} onClose={() => setOpenUserId(null)} onChanged={replaceRow} onDeleted={handleDeleted} />
+      ) : null}
 
       {isAdding ? <AddUserDialog authToken={authToken} onClose={() => setIsAdding(false)} onCreated={handleCreated} /> : null}
     </div>

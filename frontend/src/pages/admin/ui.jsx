@@ -272,7 +272,7 @@ export function Cell({ align, className = '', children }) {
   return <td className={`px-5 py-3.5 align-middle first:pl-5 sm:first:pl-6 ${align === 'right' ? 'text-right' : ''} ${className}`}>{children}</td>
 }
 
-export function Modal({ title, onClose, children }) {
+export function Modal({ title, onClose, size = 'md', children }) {
   const { t } = useLanguage()
 
   useEffect(() => {
@@ -287,7 +287,7 @@ export function Modal({ title, onClose, children }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/40 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[1.7rem] border border-slate-200 bg-white shadow-[0_30px_80px_rgba(15,23,42,0.25)]">
+      <div className={`max-h-[90vh] w-full ${size === 'lg' ? 'max-w-3xl' : 'max-w-lg'} overflow-y-auto rounded-[1.7rem] border border-slate-200 bg-white shadow-[0_30px_80px_rgba(15,23,42,0.25)]`}>
         <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
           <h2 className="text-base font-bold text-slate-950">{title}</h2>
           <button type="button" onClick={onClose} aria-label={t('admin.common.close')} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900">
@@ -345,6 +345,16 @@ export function BarChart({ data, series, formatValue, emptyText }) {
           </span>
         ))}
       </div>
+    </div>
+  )
+}
+
+// A thin bar that shows a share from 0 to 100.
+export function ShareBar({ value, color, className = 'bg-emerald-500' }) {
+  const width = Math.max(0, Math.min(100, Number(value) || 0))
+  return (
+    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+      <div className={`h-full rounded-full ${color ? '' : className}`} style={{ width: `${width}%`, ...(color ? { backgroundColor: color } : {}) }} />
     </div>
   )
 }

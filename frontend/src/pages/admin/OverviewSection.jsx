@@ -1,7 +1,7 @@
-import { ArrowRight, MessageSquare, ShieldAlert, TrendingDown, TrendingUp, UserPlus, Users, Wallet } from 'lucide-react'
+import { Activity, ArrowRight, BarChart3, Database, MessageSquare, ShieldAlert, Tags, UserPlus, UserX, Users } from 'lucide-react'
 
 import { useLanguage } from '../../i18n/LanguageContext'
-import { dateTime, money, monthLabel, numberText, shortDate } from './format'
+import { dateTime, monthLabel, numberText, shortDate } from './format'
 import { Avatar, Badge, BarChart, Button, Card, CardHeader, EmptyState, ErrorState, LoadingBlock, PageHeader, StatCard } from './ui'
 
 export function OverviewSection({ summary, error, onRetry, onOpen, currentUser }) {
@@ -26,7 +26,6 @@ export function OverviewSection({ summary, error, onRetry, onOpen, currentUser }
   const figures = summary.summary
   const firstName = (currentUser?.full_name || '').split(' ')[0]
   const trend = (summary.trend || []).map((item) => ({ ...item, label: monthLabel(item.month, language) }))
-  const savings = Number(figures.monthly_savings)
 
   return (
     <div className="space-y-6">
@@ -34,59 +33,54 @@ export function OverviewSection({ summary, error, onRetry, onOpen, currentUser }
         eyebrow={t('admin.overview.eyebrow')}
         title={firstName ? t('admin.overview.greeting', { name: firstName }) : t('admin.overview.title')}
         description={t('admin.overview.description')}
+        action={
+          <Button icon={BarChart3} onClick={() => onOpen('analytics')}>
+            {t('admin.overview.openAnalytics')}
+          </Button>
+        }
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label={t('admin.overview.users')}
           value={numberText(figures.total_users, language)}
-          hint={t('admin.overview.usersHint', { active: numberText(figures.active_users, language), fresh: numberText(figures.new_users_this_month, language) })}
+          hint={t('admin.overview.usersHint', { off: numberText(figures.total_users - figures.active_users, language), fresh: numberText(figures.new_users_this_month, language) })}
           icon={Users}
         />
         <StatCard
-          label={t('admin.overview.transactions')}
-          value={numberText(figures.total_transactions, language)}
-          hint={t('admin.overview.transactionsHint', { count: numberText(figures.transactions_this_month, language) })}
-          icon={Wallet}
-          tone="teal"
-        />
-        <StatCard
-          label={t('admin.overview.income')}
-          value={money(figures.monthly_income)}
-          hint={t('admin.overview.expensesHint', { amount: money(figures.monthly_expenses) })}
-          icon={TrendingUp}
+          label={t('admin.overview.active')}
+          value={numberText(figures.active_30_days, language)}
+          hint={t('admin.overview.activeHint', { never: numberText(figures.never_recorded, language) })}
+          icon={Activity}
           tone="sky"
         />
         <StatCard
-          label={t('admin.overview.net')}
-          value={money(figures.monthly_savings)}
-          hint={savings >= 0 ? t('admin.overview.netPositive') : t('admin.overview.netNegative')}
-          icon={TrendingDown}
-          tone={savings >= 0 ? 'emerald' : 'rose'}
+          label={t('admin.overview.records')}
+          value={numberText(figures.total_transactions, language)}
+          hint={t('admin.overview.recordsHint', { count: numberText(figures.transactions_this_month, language) })}
+          icon={Database}
+          tone="teal"
+        />
+        <StatCard
+          label={t('admin.overview.openFeedback')}
+          value={numberText(figures.open_feedback, language)}
+          hint={t('admin.overview.feedbackHint', { count: numberText(figures.total_feedback, language) })}
+          icon={MessageSquare}
+          tone={figures.open_feedback ? 'amber' : 'emerald'}
         />
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_1fr]">
         <Card>
-          <CardHeader
-            title={t('admin.overview.trendTitle')}
-            subtitle={t('admin.overview.trendSubtitle')}
-            icon={TrendingUp}
-            action={
-              <Button variant="ghost" onClick={() => onOpen('reports')}>
-                {t('admin.overview.seeReports')}
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            }
-          />
+          <CardHeader title={t('admin.overview.growthTitle')} subtitle={t('admin.overview.growthHint')} icon={UserPlus} />
           <div className="p-5 sm:p-6">
             <BarChart
               data={trend}
               series={[
-                { key: 'income', label: t('admin.common.income'), className: 'bg-emerald-500' },
-                { key: 'expense', label: t('admin.common.expense'), className: 'bg-teal-300' },
+                { key: 'new_users', label: t('admin.overview.newUsers'), className: 'bg-emerald-500' },
+                { key: 'transactions', label: t('admin.overview.recordsShort'), className: 'bg-teal-300' },
               ]}
-              formatValue={money}
+              formatValue={(value) => numberText(value, language)}
               emptyText={t('admin.overview.noTrend')}
             />
           </div>
@@ -110,11 +104,18 @@ export function OverviewSection({ summary, error, onRetry, onOpen, currentUser }
               onClick={() => onOpen('logs')}
             />
             <AttentionRow
-              icon={UserPlus}
-              label={t('admin.overview.newUsers')}
-              value={figures.new_users_this_month}
-              tone="sky"
+              icon={UserX}
+              label={t('admin.overview.neverRecorded')}
+              value={figures.never_recorded}
+              tone={figures.never_recorded ? 'amber' : 'emerald'}
               onClick={() => onOpen('users')}
+            />
+            <AttentionRow
+              icon={Tags}
+              label={t('admin.overview.defaultCategories')}
+              value={figures.total_categories}
+              tone={figures.total_categories ? 'emerald' : 'amber'}
+              onClick={() => onOpen('categories')}
             />
           </ul>
         </Card>

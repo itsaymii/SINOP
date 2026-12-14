@@ -1,34 +1,32 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Bell, FileBarChart, KeyRound, LayoutDashboard, MessageSquare, PiggyBank, Settings, ShieldAlert, Tags, Users, Wallet } from 'lucide-react'
+import { BarChart3, Bell, KeyRound, LayoutDashboard, MessageSquare, Settings, ShieldAlert, Tags, Users } from 'lucide-react'
 
 import { useLanguage } from '../../i18n/LanguageContext'
 import { fetchAdminDashboardSummary } from '../../lib/finance'
 import { AdminAccountsSection } from './AdminAccountsSection'
 import { AdminLayout } from './AdminLayout'
-import { BudgetsSection } from './BudgetsSection'
+import { AnalyticsSection } from './AnalyticsSection'
 import { CategoriesSection } from './CategoriesSection'
 import { FeedbackSection } from './FeedbackSection'
 import { LogsSection } from './LogsSection'
 import { NotificationsSection } from './NotificationsSection'
 import { OverviewSection } from './OverviewSection'
-import { ReportsSection } from './ReportsSection'
 import { SettingsSection } from './SettingsSection'
-import { TransactionsSection } from './TransactionsSection'
 import { UsersSection } from './UsersSection'
 
+// The console is grouped the way an admin works: see how things stand, manage what is
+// in the system, then watch security.
 const MENU = [
-  { key: 'overview', labelKey: 'admin.menu.overview', icon: LayoutDashboard },
-  { key: 'users', labelKey: 'admin.menu.users', icon: Users },
-  { key: 'transactions', labelKey: 'admin.menu.transactions', icon: Wallet },
-  { key: 'categories', labelKey: 'admin.menu.categories', icon: Tags },
-  { key: 'budgets', labelKey: 'admin.menu.budgets', icon: PiggyBank },
-  { key: 'reports', labelKey: 'admin.menu.reports', icon: FileBarChart },
-  { key: 'feedback', labelKey: 'admin.menu.feedback', icon: MessageSquare },
-  { key: 'logs', labelKey: 'admin.menu.logs', icon: ShieldAlert },
-  { key: 'notifications', labelKey: 'admin.menu.notifications', icon: Bell },
-  { key: 'adminAccounts', labelKey: 'admin.menu.adminAccounts', icon: KeyRound, superuserOnly: true },
-  { key: 'settings', labelKey: 'admin.menu.settings', icon: Settings },
+  { key: 'overview', labelKey: 'admin.menu.overview', icon: LayoutDashboard, groupKey: 'admin.group.insights' },
+  { key: 'analytics', labelKey: 'admin.menu.analytics', icon: BarChart3, groupKey: 'admin.group.insights' },
+  { key: 'users', labelKey: 'admin.menu.users', icon: Users, groupKey: 'admin.group.manage' },
+  { key: 'categories', labelKey: 'admin.menu.categories', icon: Tags, groupKey: 'admin.group.manage' },
+  { key: 'feedback', labelKey: 'admin.menu.feedback', icon: MessageSquare, groupKey: 'admin.group.manage' },
+  { key: 'notifications', labelKey: 'admin.menu.notifications', icon: Bell, groupKey: 'admin.group.manage' },
+  { key: 'logs', labelKey: 'admin.menu.logs', icon: ShieldAlert, groupKey: 'admin.group.security' },
+  { key: 'adminAccounts', labelKey: 'admin.menu.adminAccounts', icon: KeyRound, superuserOnly: true, groupKey: 'admin.group.security' },
+  { key: 'settings', labelKey: 'admin.menu.settings', icon: Settings, groupKey: 'admin.group.security' },
 ]
 
 export function AdminDashboardPage({ authToken, currentUser, onLogout, onProfileUpdate }) {
@@ -89,10 +87,8 @@ export function AdminDashboardPage({ authToken, currentUser, onLogout, onProfile
     <AdminLayout items={items} active={active} onSelect={select} currentUser={currentUser} onLogout={onLogout} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen}>
       {active === 'overview' && <OverviewSection summary={summary} error={summaryError} onRetry={loadSummary} onOpen={select} currentUser={currentUser} />}
       {active === 'users' && <UsersSection {...shared} />}
-      {active === 'transactions' && <TransactionsSection {...shared} />}
+      {active === 'analytics' && <AnalyticsSection {...shared} />}
       {active === 'categories' && <CategoriesSection {...shared} />}
-      {active === 'budgets' && <BudgetsSection {...shared} />}
-      {active === 'reports' && <ReportsSection summary={summary} error={summaryError} onRetry={loadSummary} />}
       {active === 'feedback' && <FeedbackSection {...shared} />}
       {active === 'logs' && <LogsSection {...shared} />}
       {active === 'notifications' && <NotificationsSection {...shared} />}

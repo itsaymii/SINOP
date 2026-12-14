@@ -40,11 +40,6 @@ export function monthLabel(value, language, { withYear = false } = {}) {
   return new Intl.DateTimeFormat(locale(language), options).format(new Date(year, month - 1, 1))
 }
 
-export function currentMonth() {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-}
-
 export function numberText(value, language) {
   return new Intl.NumberFormat(locale(language)).format(Number(value || 0))
 }

@@ -35,27 +35,30 @@ function NavList({ items, active, onSelect }) {
   const { t } = useLanguage()
   return (
     <nav className="space-y-1" aria-label={t('admin.layout.menu')}>
-      {items.map((item) => {
+      {items.map((item, index) => {
         const Icon = item.icon
         const isActive = item.key === active
+        const heading = item.groupKey && item.groupKey !== items[index - 1]?.groupKey ? item.groupKey : null
         return (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => onSelect(item.key)}
-            aria-current={isActive ? 'page' : undefined}
-            className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left text-sm font-semibold transition ${
-              isActive
-                ? 'bg-emerald-500/10 text-emerald-900 shadow-[0_14px_30px_rgba(16,185,129,0.08)] ring-1 ring-emerald-300/30'
-                : 'text-slate-600 hover:bg-emerald-50 hover:text-slate-950'
-            }`}
-          >
-            <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-emerald-700' : 'text-slate-400'}`} aria-hidden="true" />
-            <span className="flex-1 truncate">{t(item.labelKey)}</span>
-            {item.count ? (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{item.count}</span>
-            ) : null}
-          </button>
+          <div key={item.key}>
+            {heading ? <p className="px-3.5 pb-1.5 pt-4 text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-slate-400">{t(heading)}</p> : null}
+            <button
+              type="button"
+              onClick={() => onSelect(item.key)}
+              aria-current={isActive ? 'page' : undefined}
+              className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left text-sm font-semibold transition ${
+                isActive
+                  ? 'bg-emerald-500/10 text-emerald-900 shadow-[0_14px_30px_rgba(16,185,129,0.08)] ring-1 ring-emerald-300/30'
+                  : 'text-slate-600 hover:bg-emerald-50 hover:text-slate-950'
+              }`}
+            >
+              <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-emerald-700' : 'text-slate-400'}`} aria-hidden="true" />
+              <span className="flex-1 truncate">{t(item.labelKey)}</span>
+              {item.count ? (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{item.count}</span>
+              ) : null}
+            </button>
+          </div>
         )
       })}
     </nav>
