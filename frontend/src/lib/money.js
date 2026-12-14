@@ -4,13 +4,13 @@ const LOCALE_BY_CURRENCY = {
   EUR: 'de-DE',
 }
 
-export function formatMoney(value, currency = 'PHP') {
+export function formatMoney(value, currency = 'PHP', { maximumFractionDigits = 2 } = {}) {
   const amount = Number(value || 0)
   const code = LOCALE_BY_CURRENCY[currency] ? currency : 'PHP'
 
   return new Intl.NumberFormat(LOCALE_BY_CURRENCY[code], {
     style: 'currency',
     currency: code,
-    maximumFractionDigits: 2,
+    maximumFractionDigits,
   }).format(Number.isFinite(amount) ? amount : 0)
 }

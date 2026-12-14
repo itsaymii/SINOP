@@ -32,7 +32,7 @@ import {
   Send,
   Plus,
 } from 'lucide-react'
-import { fetchAdminDashboardSummary, broadcastNotification, updateSettings, createAdminCategory, updateAdminCategory, deleteAdminCategory, updateFeedbackStatus } from '../lib/finance'
+import { fetchAdminDashboardSummary, broadcastNotification, createAdminCategory, updateAdminCategory, deleteAdminCategory, updateFeedbackStatus } from '../lib/finance'
 import { registerAccount, updateProfile } from '../lib/auth'
 
 function formatCurrency(value) {
@@ -1383,13 +1383,11 @@ function NotificationsSection({ notifications = [], authToken, onRefresh }) {
 
 function SettingsSection({ currentUser, authToken }) {
   const [fullName, setFullName] = useState(currentUser?.full_name || '')
-  const [darkMode, setDarkMode] = useState(Boolean(currentUser?.settings?.dark_mode))
   const [status, setStatus] = useState(null)
   const [isSaving, setIsSaving] = useState(false)
 
   useEffect(() => {
     setFullName(currentUser?.full_name || '')
-    setDarkMode(Boolean(currentUser?.settings?.dark_mode))
   }, [currentUser])
 
   const handleSave = async () => {
@@ -1405,7 +1403,6 @@ function SettingsSection({ currentUser, authToken }) {
       if (fullName !== currentUser?.full_name) {
         await updateProfile(authToken, { fullName })
       }
-      await updateSettings(authToken, { dark_mode: darkMode })
       setStatus({ type: 'success', text: 'Settings saved successfully.' })
     } catch (err) {
       setStatus({ type: 'error', text: err.message || 'Failed to save settings.' })
@@ -1436,15 +1433,6 @@ function SettingsSection({ currentUser, authToken }) {
           <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 text-sm text-slate-500">
             Password changes are managed via your account profile. Use the standard app settings page for password updates.
           </div>
-          <label className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm">
-            <input
-              type="checkbox"
-              checked={darkMode}
-              onChange={(e) => setDarkMode(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-blue-600"
-            />
-            <span className="font-medium text-slate-700">Enable dark mode</span>
-          </label>
         </SettingsCard>
       </div>
 

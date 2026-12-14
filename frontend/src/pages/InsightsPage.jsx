@@ -2,15 +2,9 @@ import { useEffect, useState } from 'react'
 
 import { fetchDashboardSummary } from '../lib/finance'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useCurrency } from '../lib/currency'
+import { formatMoney } from '../lib/money'
 
-function formatCurrency(value) {
-  const amount = Number(value || 0)
-  return new Intl.NumberFormat('en-PH', {
-    style: 'currency',
-    currency: 'PHP',
-    maximumFractionDigits: 0,
-  }).format(amount)
-}
 
 // The backend sends these fixed English labels for the monthly comparison.
 const COMPARISON_LABEL_KEYS = {
@@ -21,6 +15,8 @@ const COMPARISON_LABEL_KEYS = {
 
 function ComparisonBars({ items }) {
   const { t } = useLanguage()
+  const currency = useCurrency()
+  const formatCurrency = (value) => formatMoney(value, currency, { maximumFractionDigits: 0 })
   const maxValue = Math.max(...items.map((item) => Number(item.value || 0)), 1)
   const colors = ['#22d3ee', '#0f172a', '#10b981']
 
@@ -47,6 +43,8 @@ function ComparisonBars({ items }) {
 
 function SpendingTrend({ items }) {
   const { t } = useLanguage()
+  const currency = useCurrency()
+  const formatCurrency = (value) => formatMoney(value, currency, { maximumFractionDigits: 0 })
   const points = items.map((item) => Number(item.total || 0))
   const max = Math.max(...points, 1)
   const width = 640
@@ -107,6 +105,8 @@ function SpendingTrend({ items }) {
 
 function CategoryBreakdown({ items }) {
   const { t } = useLanguage()
+  const currency = useCurrency()
+  const formatCurrency = (value) => formatMoney(value, currency, { maximumFractionDigits: 0 })
   const maxValue = Math.max(...items.map((item) => Number(item.total || 0)), 1)
 
   return (

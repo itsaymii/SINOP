@@ -9,15 +9,9 @@ import {
   updateTransaction,
 } from '../lib/finance'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useCurrency } from '../lib/currency'
+import { formatMoney } from '../lib/money'
 
-function formatCurrency(value) {
-  const amount = Number(value || 0)
-  return new Intl.NumberFormat('en-PH', {
-    style: 'currency',
-    currency: 'PHP',
-    maximumFractionDigits: 0,
-  }).format(amount)
-}
 
 const emptyForm = {
   amount: '',
@@ -51,6 +45,8 @@ function translateTransactionType(t, transactionType) {
 
 export function TransactionsPage({ authToken }) {
   const { t } = useLanguage()
+  const currency = useCurrency()
+  const formatCurrency = (value) => formatMoney(value, currency, { maximumFractionDigits: 0 })
   const [transactions, setTransactions] = useState([])
   const [categories, setCategories] = useState([])
   const [accounts, setAccounts] = useState([])
@@ -233,7 +229,7 @@ export function TransactionsPage({ authToken }) {
                 type="text"
                 value={form.amount}
                 onChange={(event) => updateForm('amount', event.target.value)}
-                placeholder="PHP 1,250"
+                placeholder="1,250"
                 disabled={!hasAccounts}
                 className={inputClass}
               />

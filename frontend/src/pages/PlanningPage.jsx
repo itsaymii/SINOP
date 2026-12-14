@@ -28,7 +28,7 @@ import {
   updateRecurringTransaction,
 } from '../lib/finance'
 import { formatMoney } from '../lib/money'
-import { useCurrency } from '../lib/useCurrency'
+import { useCurrency } from '../lib/currency'
 
 const inputClass =
   'w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none focus:border-cyan-300'
@@ -520,7 +520,7 @@ function PlanSection({ section, authToken, t }) {
 
 export function PlanningPage({ authToken }) {
   const { t, language } = useLanguage()
-  const currency = useCurrency(authToken)
+  const currency = useCurrency()
   const [activeKey, setActiveKey] = useState('budgets')
   const [categories, setCategories] = useState([])
   const [accounts, setAccounts] = useState([])

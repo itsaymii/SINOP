@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { ACCOUNT_TYPE_OPTIONS, formatAccountTypeLabel, getSignedAccountBalance, isLiabilityAccountType } from '../lib/accountTypes'
 import { createAccount, fetchDashboardSummary } from '../lib/finance'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useCurrency } from '../lib/currency'
+import { formatMoney } from '../lib/money'
 
 const initialAccountForm = {
   name: '',
@@ -12,14 +14,6 @@ const initialAccountForm = {
   currency: 'PHP',
 }
 
-function formatCurrency(value) {
-  const amount = Number(value || 0)
-  return new Intl.NumberFormat('en-PH', {
-    style: 'currency',
-    currency: 'PHP',
-    maximumFractionDigits: 0,
-  }).format(amount)
-}
 
 function translateAccountType(t, accountType) {
   const key = `app.accountType.${accountType}`
@@ -29,6 +23,8 @@ function translateAccountType(t, accountType) {
 
 export function DashboardPage({ authToken }) {
   const { t } = useLanguage()
+  const currency = useCurrency()
+  const formatCurrency = (value) => formatMoney(value, currency, { maximumFractionDigits: 0 })
   const [dashboard, setDashboard] = useState(null)
   const [showAccountForm, setShowAccountForm] = useState(false)
   const [accountForm, setAccountForm] = useState(initialAccountForm)
@@ -253,7 +249,6 @@ export function DashboardPage({ authToken }) {
                   <p className={`mt-3 text-3xl font-black ${isLiabilityAccountType(account.account_type) ? 'text-rose-600' : 'text-slate-950'}`}>
                     {formatCurrency(getSignedAccountBalance(account))}
                   </p>
-                  <p className="mt-2 text-sm text-slate-500">{account.currency || 'PHP'}</p>
                 </div>
               </article>
             ))

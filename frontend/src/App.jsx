@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 
 import { Shell } from './components/Shell'
+import { CurrencyProvider } from './lib/currency'
 import { useLanguage } from './i18n/LanguageContext'
 import { fetchCurrentUser, loginAccount, logoutAccount, registerAccount, updateProfile } from './lib/auth'
 import { AboutPage } from './pages/AboutPage'
@@ -257,69 +258,71 @@ function App() {
   }
 
   return (
-    <Shell
-      authToken={authToken}
-      isAuthenticated={isAuthenticated}
-      currentUser={currentUser}
-      onLogout={handleLogout}
-      authModalMode={authModalMode}
-      onOpenAuthModal={openAuthModal}
-      onCloseAuthModal={closeAuthModal}
-      onAuthenticate={handleAuthenticate}
-      onSwitchAuthMode={switchAuthMode}
-      onChangeAuthMode={changeAuthMode}
-      authModalSuccessMessage={registeredNotice}
-      authModalInitialEmail={authInitialEmail}
-    >
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
-              <DashboardPage authToken={authToken} currentUser={currentUser} onUpdateProfile={handleProfileUpdate} />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/transactions"
-          element={
-            <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
-              <TransactionsPage authToken={authToken} />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/planning"
-          element={
-            <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
-              <PlanningPage authToken={authToken} />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/insights"
-          element={
-            <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
-              <InsightsPage authToken={authToken} />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/settings"
-          element={
-            <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
-              <SettingsPage authToken={authToken} currentUser={currentUser} onUpdateProfile={handleProfileUpdate} />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="/about" element={<AboutPage />} />
-        <Route path="/contact" element={<ContactPage authToken={authToken} currentUser={currentUser} />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="/login" element={<Navigate to="/?auth=login" replace />} />
-        <Route path="/register" element={<Navigate to="/?auth=register" replace />} />
-      </Routes>
-    </Shell>
+    <CurrencyProvider authToken={authToken}>
+      <Shell
+        authToken={authToken}
+        isAuthenticated={isAuthenticated}
+        currentUser={currentUser}
+        onLogout={handleLogout}
+        authModalMode={authModalMode}
+        onOpenAuthModal={openAuthModal}
+        onCloseAuthModal={closeAuthModal}
+        onAuthenticate={handleAuthenticate}
+        onSwitchAuthMode={switchAuthMode}
+        onChangeAuthMode={changeAuthMode}
+        authModalSuccessMessage={registeredNotice}
+        authModalInitialEmail={authInitialEmail}
+      >
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
+                <DashboardPage authToken={authToken} currentUser={currentUser} onUpdateProfile={handleProfileUpdate} />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/transactions"
+            element={
+              <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
+                <TransactionsPage authToken={authToken} />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/planning"
+            element={
+              <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
+                <PlanningPage authToken={authToken} />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/insights"
+            element={
+              <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
+                <InsightsPage authToken={authToken} />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
+                <SettingsPage authToken={authToken} currentUser={currentUser} onUpdateProfile={handleProfileUpdate} />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/contact" element={<ContactPage authToken={authToken} currentUser={currentUser} />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/login" element={<Navigate to="/?auth=login" replace />} />
+          <Route path="/register" element={<Navigate to="/?auth=register" replace />} />
+        </Routes>
+      </Shell>
+    </CurrencyProvider>
   )
 }
 

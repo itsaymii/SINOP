@@ -14,6 +14,8 @@ import {
 } from '../lib/finance'
 import { ACCOUNT_TYPE_OPTIONS, formatAccountTypeLabel, getSignedAccountBalance, isLiabilityAccountType } from '../lib/accountTypes'
 import { useLanguage } from '../i18n/LanguageContext'
+import { announceCurrency, useCurrency } from '../lib/currency'
+import { formatMoney } from '../lib/money'
 
 const initialCategoryForm = {
   name: '',
@@ -38,6 +40,7 @@ function translateAccountType(t, accountType) {
 
 export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
   const { t } = useLanguage()
+  const currency = useCurrency()
   const [settings, setSettings] = useState(null)
   const [categories, setCategories] = useState([])
   const [accounts, setAccounts] = useState([])
@@ -93,8 +96,12 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
     setSuccess('')
 
     try {
-      const response = await updateSettings(authToken, settings)
+      const response = await updateSettings(authToken, {
+        currency: settings?.currency,
+        locale: settings?.locale,
+      })
       setSettings(response.settings)
+      announceCurrency(response.settings?.currency)
       setSuccess(t('app.settings.appSettingsUpdated'))
     } catch (requestError) {
       setError(requestError.message)
@@ -286,24 +293,6 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
               />
             </label>
           </div>
-          <div className="mt-5 space-y-4">
-            <label className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3">
-              <span className="text-sm font-semibold text-slate-800">{t('app.settings.darkMode')}</span>
-              <input
-                type="checkbox"
-                checked={Boolean(settings?.dark_mode)}
-                onChange={(event) => setSettings((current) => ({ ...current, dark_mode: event.target.checked }))}
-              />
-            </label>
-            <label className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3">
-              <span className="text-sm font-semibold text-slate-800">{t('app.settings.twoFactor')}</span>
-              <input
-                type="checkbox"
-                checked={Boolean(settings?.two_factor_enabled)}
-                onChange={(event) => setSettings((current) => ({ ...current, two_factor_enabled: event.target.checked }))}
-              />
-            </label>
-          </div>
           <button type="submit" className="mt-6 inline-flex rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
             {t('app.settings.savePreferences')}
           </button>
@@ -423,7 +412,7 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
                       <p className="mt-1 text-xs uppercase tracking-[0.2em] text-slate-400">{translateAccountType(t, account.account_type)}</p>
                     </div>
                     <div className="text-right">
-                      <p className={`text-sm font-bold ${isLiabilityAccountType(account.account_type) ? 'text-rose-600' : 'text-slate-700'}`}>{getSignedAccountBalance(account)} {account.currency}</p>
+                      <p className={`text-sm font-bold ${isLiabilityAccountType(account.account_type) ? 'text-rose-600' : 'text-slate-700'}`}>{formatMoney(getSignedAccountBalance(account), currency)}</p>
                       <p className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-400">
                         {isLiabilityAccountType(account.account_type) ? t('app.common.liability') : t('app.common.asset')}
                         {account.is_active ? '' : ` · ${t('app.settings.hidden')}`}
