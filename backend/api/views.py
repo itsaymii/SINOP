@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.tokens import default_token_generator
+from django.core.cache import cache
 from django.core.mail import send_mail
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
@@ -76,8 +77,55 @@ def health_check(request):
     )
 
 
+class LoginThrottle(SimpleRateThrottle):
+    """Limits login requests per IP address."""
+
+    scope = 'login'
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
+
+
+class RegisterThrottle(SimpleRateThrottle):
+    """Limits sign-ups per IP address, so no one can create accounts in bulk."""
+
+    scope = 'register'
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
+
+
+def _login_failure_key(email):
+    return f'login-failures:{email.strip().lower()}'
+
+
+def login_is_locked(email):
+    return cache.get(_login_failure_key(email), 0) >= settings.LOGIN_MAX_FAILED_ATTEMPTS
+
+
+def record_login_failure(email):
+    key = _login_failure_key(email)
+    if cache.add(key, 1, settings.LOGIN_LOCKOUT_SECONDS):
+        return
+    try:
+        cache.incr(key)
+    except ValueError:
+        cache.set(key, 1, settings.LOGIN_LOCKOUT_SECONDS)
+
+
+def clear_login_failures(email):
+    cache.delete(_login_failure_key(email))
+
+
+TOO_MANY_LOGIN_ATTEMPTS = {
+    'code': 'too_many_attempts',
+    'detail': 'Too many wrong passwords for this email. Please wait 15 minutes or reset your password.',
+}
+
+
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([RegisterThrottle])
 def register(request):
     serializer = RegisterSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -94,17 +142,25 @@ def register(request):
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([LoginThrottle])
 def login(request):
     serializer = LoginSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
 
     email = serializer.validated_data['email']
     password = serializer.validated_data['password']
+
+    # Checked before the password, so a locked email gives no hint either way.
+    if login_is_locked(email):
+        return Response(TOO_MANY_LOGIN_ATTEMPTS, status=status.HTTP_429_TOO_MANY_REQUESTS)
+
     user = authenticate(username=email, password=password)
 
     if user is None:
+        record_login_failure(email)
         return Response({'detail': 'Invalid email or password.'}, status=status.HTTP_400_BAD_REQUEST)
 
+    clear_login_failures(email)
     bootstrap_user_data(user)
     token, _ = Token.objects.get_or_create(user=user)
     return Response(
@@ -173,9 +229,21 @@ class PasswordResetThrottle(SimpleRateThrottle):
         return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
 
 
+class PasswordResetEmailThrottle(SimpleRateThrottle):
+    """Limits reset emails per email address, even when requests come from many IP addresses."""
+
+    scope = 'password_reset_email'
+
+    def get_cache_key(self, request, view):
+        email = str(request.data.get('email', '') if hasattr(request.data, 'get') else '').strip().lower()
+        if not email:
+            return None
+        return self.cache_format % {'scope': self.scope, 'ident': email}
+
+
 @api_view(['POST'])
 @permission_classes([AllowAny])
-@throttle_classes([PasswordResetThrottle])
+@throttle_classes([PasswordResetThrottle, PasswordResetEmailThrottle])
 def password_reset_request(request):
     if not getattr(settings, 'PASSWORD_RESET_EMAIL_ENABLED', False):
         return Response(

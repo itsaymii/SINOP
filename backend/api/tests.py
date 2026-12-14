@@ -92,6 +92,38 @@ class AuthApiTests(APITestCase):
 		self.assertEqual(str(user.profile.monthly_budget_goal), '15000.00')
 
 
+class LoginProtectionTests(APITestCase):
+	def setUp(self):
+		cache.clear()
+		User.objects.create_user(username='lola@example.com', email='lola@example.com', password='SinopSecurePass123!')
+
+	def tearDown(self):
+		cache.clear()
+
+	@override_settings(LOGIN_MAX_FAILED_ATTEMPTS=3)
+	def test_email_is_locked_after_too_many_wrong_passwords(self):
+		for _ in range(3):
+			response = self.client.post('/api/auth/login/', {'email': 'lola@example.com', 'password': 'wrong-password'}, format='json')
+			self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+		response = self.client.post('/api/auth/login/', {'email': 'lola@example.com', 'password': 'SinopSecurePass123!'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+		self.assertEqual(response.data['code'], 'too_many_attempts')
+
+	@override_settings(LOGIN_MAX_FAILED_ATTEMPTS=3)
+	def test_successful_login_clears_failed_attempts(self):
+		for _ in range(2):
+			self.client.post('/api/auth/login/', {'email': 'lola@example.com', 'password': 'wrong-password'}, format='json')
+
+		response = self.client.post('/api/auth/login/', {'email': 'lola@example.com', 'password': 'SinopSecurePass123!'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+		for _ in range(2):
+			self.client.post('/api/auth/login/', {'email': 'lola@example.com', 'password': 'wrong-password'}, format='json')
+		response = self.client.post('/api/auth/login/', {'email': 'lola@example.com', 'password': 'SinopSecurePass123!'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+
 class DashboardAccountTests(APITestCase):
 	def setUp(self):
 		self.user = User.objects.create_user(

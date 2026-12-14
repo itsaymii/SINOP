@@ -166,7 +166,7 @@ Sinop is designed as a static frontend on Vercel and a Django backend on Render.
 3. Set the service type to `Web Service`.
 4. Use these settings:
    - Build command: `pip install -r requirements.txt`
-   - Start command: `python manage.py migrate && python manage.py ensure_admin && gunicorn config.wsgi:application --workers 2 --bind 0.0.0.0:$PORT`
+   - Start command: `python manage.py migrate && python manage.py createcachetable && python manage.py ensure_admin && gunicorn config.wsgi:application --workers 2 --bind 0.0.0.0:$PORT`
    - Environment: `Python 3.14`
 5. Set environment variables:
    - `DJANGO_SECRET_KEY` - a long random secret key (required: the backend refuses to start without it when debug mode is off)

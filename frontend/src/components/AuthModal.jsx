@@ -85,7 +85,13 @@ export function AuthModal({ mode, onAuthenticate, onClose, onSwitchMode, onChang
         monthlyBudgetGoal,
       })
     } catch (requestError) {
-      setError(requestError.message)
+      if (requestError.code === 'too_many_attempts') {
+        setError(t('auth.tooManyLoginAttempts'))
+      } else if (requestError.status === 429) {
+        setError(t('auth.tooManyRequests'))
+      } else {
+        setError(requestError.message)
+      }
       setIsSubmitting(false)
     }
   }

@@ -207,6 +207,28 @@ FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:5173').rstrip('/
 # Reset links stop working after one hour.
 PASSWORD_RESET_TIMEOUT = 60 * 60
 
+# Rate limits. Counts are kept in a database table (see CACHES), so every
+# Gunicorn worker shares them and a restart does not reset them.
 REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'] = {
     'password_reset': '5/hour',
+    'password_reset_email': '3/hour',
+    'login': '30/minute',
+    'register': '10/hour',
+}
+
+# How many proxies sit in front of Django. When set, the visitor's address is
+# read from that position in X-Forwarded-For, so a visitor cannot fake it.
+if os.environ.get('DJANGO_NUM_PROXIES', '').strip():
+    REST_FRAMEWORK['NUM_PROXIES'] = int(os.environ['DJANGO_NUM_PROXIES'])
+
+# After this many wrong passwords for one email, that email is locked for
+# LOGIN_LOCKOUT_SECONDS. This holds even if the guesses come from many addresses.
+LOGIN_MAX_FAILED_ATTEMPTS = int(os.environ.get('DJANGO_LOGIN_MAX_FAILED_ATTEMPTS', '10'))
+LOGIN_LOCKOUT_SECONDS = int(os.environ.get('DJANGO_LOGIN_LOCKOUT_SECONDS', str(15 * 60)))
+
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
+        'LOCATION': 'sinop_cache',
+    }
 }

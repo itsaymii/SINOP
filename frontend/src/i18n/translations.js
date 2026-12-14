@@ -217,6 +217,7 @@ const tl = {
   'auth.forgotNotConfigured':
     'Hindi pa naka-set up ang pagpapadala ng email para sa password reset. Makipag-ugnayan muna sa admin ng Sinop.',
   'auth.tooManyRequests': 'Masyadong maraming subok. Subukan ulit mamaya.',
+  'auth.tooManyLoginAttempts': 'Masyadong maraming maling password para sa email na ito. Maghintay ng 15 minuto o i-reset ang password mo.',
   'auth.backToLogin': 'Bumalik sa pag-log in',
 
   // Reset password page
@@ -430,6 +431,7 @@ const en = {
     'If {email} has a Sinop account, a reset link is on its way. Check your inbox and spam folder. The link works for one hour.',
   'auth.forgotNotConfigured': 'Password reset by email is not set up yet. Please contact the Sinop admin.',
   'auth.tooManyRequests': 'Too many tries. Please try again later.',
+  'auth.tooManyLoginAttempts': 'Too many wrong passwords for this email. Wait 15 minutes or reset your password.',
   'auth.backToLogin': 'Back to log in',
 
   'reset.eyebrow': 'New password',
