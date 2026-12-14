@@ -5,6 +5,7 @@ import { Shell } from './components/Shell'
 import { useLanguage } from './i18n/LanguageContext'
 import { fetchCurrentUser, loginAccount, logoutAccount, registerAccount, updateProfile } from './lib/auth'
 import { AboutPage } from './pages/AboutPage'
+import { ContactPage } from './pages/ContactPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { HomePage } from './pages/HomePage'
 import { InsightsPage } from './pages/InsightsPage'
@@ -303,6 +304,7 @@ function App() {
           }
         />
         <Route path="/about" element={<AboutPage />} />
+        <Route path="/contact" element={<ContactPage authToken={authToken} currentUser={currentUser} />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/login" element={<Navigate to="/?auth=login" replace />} />
         <Route path="/register" element={<Navigate to="/?auth=register" replace />} />

@@ -297,6 +297,11 @@ export function Shell({ children, isAuthenticated, currentUser, onLogout, authMo
                     </Link>
                   </li>
                   <li>
+                    <Link to="/contact" className="transition hover:text-emerald-700">
+                      {t('nav.contact')}
+                    </Link>
+                  </li>
+                  <li>
                     <Link to={{ pathname: '/', hash: '#features' }} className="transition hover:text-emerald-700">
                       {t('footer.features')}
                     </Link>

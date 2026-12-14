@@ -234,6 +234,22 @@ const tl = {
   'reset.invalidTitle': 'Hindi na gumagana ang link na ito.',
   'reset.invalidLead': 'Baka luma na o nagamit na ang link. Humingi ng bago para ma-reset ang password mo.',
   'reset.requestNew': 'Humingi ng bagong link',
+
+  // Contact page
+  'nav.contact': 'Makipag-ugnayan',
+  'contact.eyebrow': 'Contact',
+  'contact.title': 'Makipag-ugnayan sa Sinop.',
+  'contact.lead': 'May tanong, suhestiyon o problema? Isulat dito at mababasa ito ng Sinop team.',
+  'contact.email': 'Email mo',
+  'contact.emailPlaceholder': 'ikaw@example.com',
+  'contact.message': 'Mensahe',
+  'contact.messagePlaceholder': 'Ano ang gusto mong sabihin sa amin?',
+  'contact.send': 'Ipadala',
+  'contact.sending': 'Ipinapadala...',
+  'contact.sent': 'Salamat! Natanggap na ng Sinop team ang mensahe mo.',
+  'contact.required': 'Ilagay ang email mo at isang mensahe.',
+  'contact.tooMany': 'Marami ka nang naipadala. Subukan ulit mamaya.',
+  'contact.error': 'Hindi naipadala ang mensahe. Subukan ulit.',
 }
 
 const en = {
@@ -447,6 +463,22 @@ const en = {
   'reset.invalidTitle': 'This link no longer works.',
   'reset.invalidLead': 'The link may be old or already used. Ask for a new one to reset your password.',
   'reset.requestNew': 'Ask for a new link',
+
+  // Contact page
+  'nav.contact': 'Contact',
+  'contact.eyebrow': 'Contact',
+  'contact.title': 'Get in touch with Sinop.',
+  'contact.lead': 'Have a question, an idea or a problem? Write it here and the Sinop team will read it.',
+  'contact.email': 'Your email',
+  'contact.emailPlaceholder': 'you@example.com',
+  'contact.message': 'Message',
+  'contact.messagePlaceholder': 'What would you like to tell us?',
+  'contact.send': 'Send',
+  'contact.sending': 'Sending...',
+  'contact.sent': 'Thank you! The Sinop team got your message.',
+  'contact.required': 'Please enter your email and a message.',
+  'contact.tooMany': 'You have sent several messages already. Please try again later.',
+  'contact.error': 'The message could not be sent. Please try again.',
 }
 
 export const translations = {
