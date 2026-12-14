@@ -656,9 +656,10 @@ class FeedbackSerializer(serializers.ModelSerializer):
         fields = ['id', 'user', 'email', 'message', 'status', 'created_at']
     
     def get_user(self, obj):
+        # An empty name means the message came from a visitor who was not signed in.
         if obj.user and hasattr(obj.user, 'profile'):
-            return obj.user.profile.full_name or 'Guest'
-        return 'Guest'
+            return obj.user.profile.full_name or obj.user.email
+        return obj.user.email if obj.user else ''
 
 
 class SecurityLogSerializer(serializers.ModelSerializer):

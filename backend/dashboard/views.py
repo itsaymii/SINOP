@@ -29,11 +29,11 @@ from api.serializers import (
     FinancialAccountSerializer,
     IncomeSourceSerializer,
     NotificationSerializer,
-    SecurityLogSerializer,
     SavingsGoalSerializer,
     TransactionSerializer,
     UserSerializer,
 )
+from api.admin_api import AdminSecurityLogRowSerializer
 from api.automation import process_due_items
 from api.services import bootstrap_user_data, first_day_of_month
 
@@ -276,6 +276,6 @@ class AdminDashboardSummaryView(APIView):
                     for row in top_categories
                 ],
                 'recent_users': UserSerializer(recent_users, many=True).data,
-                'logs': SecurityLogSerializer(logs, many=True).data,
+                'logs': AdminSecurityLogRowSerializer(logs, many=True).data,
             }
         )
