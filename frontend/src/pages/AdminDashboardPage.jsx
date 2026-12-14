@@ -1217,7 +1217,7 @@ function SecurityLogsSection({ logs = [] }) {
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <h3 className="text-sm font-black text-slate-950">{log.title}</h3>
-                        <p className="text-xs text-slate-500">{log.user || 'System'}</p>
+                        <p className="text-xs text-slate-500">{log.user || 'System'}{log.ip_address ? ` · ${log.ip_address}` : ''}</p>
                       </div>
                       <p className="text-xs font-bold text-slate-400">{log.time}</p>
                     </div>

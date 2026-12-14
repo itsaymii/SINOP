@@ -648,7 +648,7 @@ class SecurityLogSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = SecurityLog
-        fields = ['id', 'title', 'user', 'time', 'status']
+        fields = ['id', 'title', 'user', 'ip_address', 'time', 'status']
         
     def get_user(self, obj):
         return obj.user.email if obj.user else 'System'
