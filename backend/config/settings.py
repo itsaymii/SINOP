@@ -169,7 +169,7 @@ CORS_ALLOWED_ORIGINS = [
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.TokenAuthentication',
+        'api.authentication.ExpiringTokenAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.AllowAny',
@@ -225,6 +225,9 @@ if os.environ.get('DJANGO_NUM_PROXIES', '').strip():
 # LOGIN_LOCKOUT_SECONDS. This holds even if the guesses come from many addresses.
 LOGIN_MAX_FAILED_ATTEMPTS = int(os.environ.get('DJANGO_LOGIN_MAX_FAILED_ATTEMPTS', '10'))
 LOGIN_LOCKOUT_SECONDS = int(os.environ.get('DJANGO_LOGIN_LOCKOUT_SECONDS', str(15 * 60)))
+
+# Login tokens stop working this many days after sign-in.
+AUTH_TOKEN_LIFETIME_DAYS = int(os.environ.get('DJANGO_AUTH_TOKEN_LIFETIME_DAYS', '30'))
 
 CACHES = {
     'default': {

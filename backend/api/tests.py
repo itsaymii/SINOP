@@ -124,6 +124,36 @@ class LoginProtectionTests(APITestCase):
 		self.assertEqual(response.status_code, status.HTTP_200_OK)
 
 
+class TokenExpiryTests(APITestCase):
+	def setUp(self):
+		self.user = User.objects.create_user(username='cora@example.com', email='cora@example.com', password='SinopSecurePass123!')
+
+	@override_settings(AUTH_TOKEN_LIFETIME_DAYS=30)
+	def test_old_token_stops_working(self):
+		from datetime import timedelta
+		from django.utils import timezone
+
+		token = Token.objects.create(user=self.user)
+		Token.objects.filter(pk=token.pk).update(created=timezone.now() - timedelta(days=31))
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
+
+		response = self.client.get('/api/auth/me/')
+		self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+		self.assertFalse(Token.objects.filter(pk=token.pk).exists())
+
+	@override_settings(AUTH_TOKEN_LIFETIME_DAYS=30)
+	def test_login_replaces_expired_token(self):
+		from datetime import timedelta
+		from django.utils import timezone
+
+		old = Token.objects.create(user=self.user)
+		Token.objects.filter(pk=old.pk).update(created=timezone.now() - timedelta(days=31))
+
+		response = self.client.post('/api/auth/login/', {'email': 'cora@example.com', 'password': 'SinopSecurePass123!'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.assertNotEqual(response.data['token'], old.key)
+
+
 class DashboardAccountTests(APITestCase):
 	def setUp(self):
 		self.user = User.objects.create_user(

@@ -10,7 +10,7 @@ from django.utils.http import urlsafe_base64_encode
 from django.db.models import DecimalField, Q, Sum, Value
 from django.db.models.functions import Coalesce, TruncMonth
 from rest_framework import permissions, status, viewsets
-from rest_framework.authentication import TokenAuthentication
+from .authentication import ExpiringTokenAuthentication, issue_token
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import action, api_view, authentication_classes, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -56,7 +56,7 @@ User = get_user_model()
 
 
 class UserOwnedModelViewSet(viewsets.ModelViewSet):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [ExpiringTokenAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
@@ -162,7 +162,7 @@ def login(request):
 
     clear_login_failures(email)
     bootstrap_user_data(user)
-    token, _ = Token.objects.get_or_create(user=user)
+    token = issue_token(user)
     return Response(
         {
             'token': token.key,
@@ -173,7 +173,7 @@ def login(request):
 
 
 @api_view(['GET', 'PATCH'])
-@authentication_classes([TokenAuthentication])
+@authentication_classes([ExpiringTokenAuthentication])
 @permission_classes([IsAuthenticated])
 def me(request):
     bootstrap_user_data(request.user)
@@ -187,7 +187,7 @@ def me(request):
 
 
 @api_view(['POST'])
-@authentication_classes([TokenAuthentication])
+@authentication_classes([ExpiringTokenAuthentication])
 @permission_classes([IsAuthenticated])
 def logout(request):
     Token.objects.filter(user=request.user).delete()
@@ -374,7 +374,7 @@ class DashboardWidgetViewSet(UserOwnedModelViewSet):
 
 
 class UserSettingsView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [ExpiringTokenAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -390,7 +390,7 @@ class UserSettingsView(APIView):
 
 
 class AdminDashboardView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [ExpiringTokenAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
