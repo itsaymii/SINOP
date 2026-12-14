@@ -748,3 +748,22 @@ class AccountDeleteTests(APITestCase):
 
 		empty = FinancialAccount.objects.create(user=self.user, name='Old', account_type='cash', balance='0')
 		self.assertEqual(self.client.delete(f'/api/accounts/{empty.id}/').status_code, status.HTTP_204_NO_CONTENT)
+
+
+class DeployReadinessTests(APITestCase):
+	def test_admin_static_files_are_served_after_collectstatic(self):
+		import tempfile
+		from django.core.management import call_command
+		from django.test import override_settings
+
+		with tempfile.TemporaryDirectory() as static_root:
+			with override_settings(STATIC_ROOT=static_root):
+				call_command('collectstatic', interactive=False, verbosity=0)
+				response = self.client.get('/static/admin/css/base.css')
+				self.assertEqual(response.status_code, 200)
+				missing = self.client.get('/static/../config/settings.py')
+				self.assertIn(missing.status_code, (400, 404))
+
+	def test_health_check_answers(self):
+		response = self.client.get('/api/health/')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)

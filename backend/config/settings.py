@@ -50,6 +50,17 @@ CSRF_TRUSTED_ORIGINS = [
     if origin.strip()
 ]
 
+# Render tells every service its own address in RENDER_EXTERNAL_HOSTNAME
+# (for example my-sinop.onrender.com). Trust it automatically, so a new Render
+# service works even if its name is not sinop.
+RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME', '').strip()
+if RENDER_EXTERNAL_HOSTNAME:
+    if RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+    _render_origin = f'https://{RENDER_EXTERNAL_HOSTNAME}'
+    if _render_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_render_origin)
+
 # HTTPS protections for the live site. Render serves the site over HTTPS and
 # tells Django so through the X-Forwarded-Proto header.
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
@@ -178,7 +189,10 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
+# `python manage.py collectstatic` copies the admin site's CSS and JavaScript
+# here during the build, and config/urls.py serves them from this folder.
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

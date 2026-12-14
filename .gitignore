@@ -6,3 +6,4 @@ frontend/dist/
 
 # Node packages belong to the frontend only
 node_modules/
+backend/staticfiles/
