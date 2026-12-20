@@ -1,9 +1,10 @@
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.db.models import Count, DecimalField, Q, Sum, Value
 from django.db.models.functions import Coalesce, TruncMonth
+from django.utils import timezone
 from api.authentication import ExpiringTokenAuthentication
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
@@ -52,7 +53,7 @@ class DashboardSummaryView(APIView):
         user = request.user
         bootstrap_user_data(user)
         process_due_items(user)
-        today = date.today()
+        today = timezone.localdate()
         month_start = first_day_of_month(today)
         next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
 
@@ -169,7 +170,7 @@ class AdminDashboardSummaryView(APIView):
     permission_classes = [IsAdminUser]
 
     def get(self, request):
-        today = date.today()
+        today = timezone.localdate()
         month_start = first_day_of_month(today)
         next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
 

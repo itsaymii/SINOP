@@ -179,7 +179,8 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+# Sinop is for users in the Philippines, so "today" starts at midnight there.
+TIME_ZONE = 'Asia/Manila'
 
 USE_I18N = True
 

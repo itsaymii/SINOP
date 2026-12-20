@@ -92,7 +92,10 @@ $env:DJANGO_DEBUG = "True"
 ```powershell
 Set-Location backend
 & "c:/Users/Aimee/OneDrive/ドキュメント/Sinop/.venv/Scripts/python.exe" manage.py migrate
+& "c:/Users/Aimee/OneDrive/ドキュメント/Sinop/.venv/Scripts/python.exe" manage.py createcachetable
 ```
+
+`createcachetable` makes the table that counts login attempts. Without it, logging in fails with `no such table: sinop_cache`.
 
 ### 1b. Create the admin account
 
