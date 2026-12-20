@@ -33,6 +33,12 @@ const tl = {
   'footer.languageGroup': 'Pumili ng wika',
   'footer.rights': '© {year} Sinop. Lahat ng karapatan ay nakalaan.',
   'footer.backToTop': 'Bumalik sa itaas',
+  'footer.privacy': 'Privacy Policy',
+  'footer.terms': 'Mga Tuntunin',
+  'footer.legal': 'Legal',
+
+  'legal.updated': 'Huling binago: {date}',
+  'legal.questions': 'May tanong o kahilingan tungkol dito?',
 
   // Home: hero
   'home.badge': 'Personal na money manager',
@@ -282,6 +288,12 @@ const en = {
   'footer.languageGroup': 'Choose a language',
   'footer.rights': '© {year} Sinop. All rights reserved.',
   'footer.backToTop': 'Back to top',
+  'footer.privacy': 'Privacy Policy',
+  'footer.terms': 'Terms of Use',
+  'footer.legal': 'Legal',
+
+  'legal.updated': 'Last updated: {date}',
+  'legal.questions': 'Questions or requests about this?',
 
   'home.badge': 'Personal money manager',
   'home.hero.titleStart': 'Know where every',

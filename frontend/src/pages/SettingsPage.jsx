@@ -245,7 +245,7 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
       {error ? <p className="rounded-3xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700">{error}</p> : null}
       {success ? <p className="rounded-3xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm text-emerald-700">{success}</p> : null}
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <form onSubmit={handleProfileSave} className="rounded-4xl border border-slate-200/80 bg-white/88 p-6 shadow-[0_15px_45px_rgba(15,23,42,0.05)] sm:p-8">
           <p className="text-xs uppercase tracking-[0.24em] text-slate-500">{t('app.settings.profile')}</p>
           <div className="mt-6 grid gap-5">
@@ -304,7 +304,7 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
         </form>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <form onSubmit={handleCategoryCreate} className="rounded-4xl border border-slate-200/80 bg-white/88 p-6 shadow-[0_15px_45px_rgba(15,23,42,0.05)] sm:p-8">
           <p className="text-xs uppercase tracking-[0.24em] text-slate-500">{t('app.settings.categoryManagement')}</p>
           <div className="mt-6 grid gap-5">

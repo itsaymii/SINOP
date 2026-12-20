@@ -216,7 +216,7 @@ export function TransactionsPage({ authToken }) {
         </p>
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[0.85fr_1.15fr]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[0.85fr_1.15fr]">
         <form onSubmit={handleSubmit} className={surfaceClass}>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
