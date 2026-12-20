@@ -216,7 +216,7 @@ export function TransactionsPage({ authToken }) {
         </p>
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[0.85fr_1.15fr]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[0.85fr_1.15fr]">
         <form onSubmit={handleSubmit} className={surfaceClass}>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -468,7 +468,7 @@ export function TransactionsPage({ authToken }) {
                         {transaction.transfer_account_name ? ` ${t('app.common.toAccount', { name: transaction.transfer_account_name })}` : ''} · {transaction.transaction_date}
                       </p>
                     </div>
-                    <div className="flex w-full items-center gap-3 min-[560px]:w-auto min-[560px]:shrink-0 min-[560px]:flex-nowrap">
+                    <div className="flex w-full flex-wrap items-center gap-3 min-[560px]:w-auto min-[560px]:shrink-0 min-[560px]:flex-nowrap">
                       <p className={`rounded-full px-3 py-2 text-lg font-black ${transaction.transaction_type === 'income' ? 'bg-emerald-50 text-emerald-600' : transaction.transaction_type === 'transfer' ? 'bg-cyan-50 text-cyan-700' : 'bg-slate-100 text-slate-900'}`}>
                         {transaction.transaction_type === 'expense' ? '-' : transaction.transaction_type === 'income' ? '+' : ''}{formatCurrency(transaction.amount)}
                       </p>

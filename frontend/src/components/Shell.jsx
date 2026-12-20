@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowUp, Languages } from 'lucide-react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 
-import logo from '../assets/logo.svg'
+import logo from '../assets/logo.webp'
 import { AuthModal } from './AuthModal'
 import { NotificationBell } from './NotificationBell'
 import { authenticatedNavItems, navItems } from '../data/siteContent'
@@ -62,7 +62,7 @@ export function Shell({ children, authToken, isAuthenticated, currentUser, onLog
   const profileInitial = profileLabel.trim().charAt(0).toUpperCase() || 'P'
 
   return (
-    <div className="min-h-screen text-slate-900" style={shellBackground}>
+    <div className="min-h-screen overflow-x-clip text-slate-900" style={shellBackground}>
       <div className="mx-auto flex min-h-screen max-w-7xl flex-col px-5 py-5 sm:px-8 lg:px-10">
         <header className="sticky top-5 z-20 rounded-[1.9rem] border border-emerald-500/15 bg-white/72 px-5 py-4 shadow-[0_20px_70px_rgba(15,23,42,0.12)] backdrop-blur-xl">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -391,6 +391,14 @@ export function Shell({ children, authToken, isAuthenticated, currentUser, onLog
 
             <div className="relative mt-10 flex flex-col gap-3 border-t border-slate-200/80 pt-6 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between">
               <p>{t('footer.rights', { year: new Date().getFullYear() })}</p>
+              <nav aria-label={t('footer.legal')} className="flex flex-wrap gap-x-5 gap-y-2 font-semibold text-slate-600">
+                <Link to="/privacy" className="transition hover:text-emerald-700">
+                  {t('footer.privacy')}
+                </Link>
+                <Link to="/terms" className="transition hover:text-emerald-700">
+                  {t('footer.terms')}
+                </Link>
+              </nav>
               <button
                 type="button"
                 onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}

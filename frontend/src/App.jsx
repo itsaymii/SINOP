@@ -10,6 +10,7 @@ import { ContactPage } from './pages/ContactPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { HomePage } from './pages/HomePage'
 import { InsightsPage } from './pages/InsightsPage'
+import { LegalPage } from './pages/LegalPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PlanningPage } from './pages/PlanningPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
@@ -318,6 +319,8 @@ function App() {
           />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage authToken={authToken} currentUser={currentUser} />} />
+          <Route path="/privacy" element={<LegalPage page="privacy" />} />
+          <Route path="/terms" element={<LegalPage page="terms" />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/login" element={<Navigate to="/?auth=login" replace />} />
           <Route path="/register" element={<Navigate to="/?auth=register" replace />} />

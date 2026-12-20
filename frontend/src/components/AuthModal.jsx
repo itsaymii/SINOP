@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, MailCheck, Mail, ShieldCheck, Target, UserRound, X } from 'lucide-react'
 
-import logo from '../assets/logo.svg'
+import logo from '../assets/logo.webp'
 import { useLanguage } from '../i18n/LanguageContext'
 import { requestPasswordReset } from '../lib/auth'
 import { Field, PasswordField, inputClass } from './FormFields'
