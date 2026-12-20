@@ -15,6 +15,7 @@ import {
 import { ACCOUNT_TYPE_OPTIONS, formatAccountTypeLabel, getSignedAccountBalance, isLiabilityAccountType } from '../lib/accountTypes'
 import { useLanguage } from '../i18n/LanguageContext'
 import { announceCurrency, useCurrency } from '../lib/currency'
+import { cleanAmount, errorText } from '../lib/forms'
 import { formatMoney } from '../lib/money'
 
 const initialCategoryForm = {
@@ -64,15 +65,17 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
       setCategories(categoryData)
       setAccounts(accountData)
     } catch (requestError) {
-      setError(requestError.message)
+      setError(errorText(requestError, t))
     }
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state changes only after the requests finish
     loadData()
   }, [authToken])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- refill the form when the saved profile changes
     setProfileName(currentUser?.full_name || '')
     setProfileGoal(currentUser?.monthly_budget_goal || '')
   }, [currentUser])
@@ -86,7 +89,7 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
       await onUpdateProfile({ fullName: profileName, monthlyBudgetGoal: profileGoal })
       setSuccess(t('app.settings.profileUpdated'))
     } catch (requestError) {
-      setError(requestError.message)
+      setError(errorText(requestError, t))
     }
   }
 
@@ -104,7 +107,7 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
       announceCurrency(response.settings?.currency)
       setSuccess(t('app.settings.appSettingsUpdated'))
     } catch (requestError) {
-      setError(requestError.message)
+      setError(errorText(requestError, t))
     }
   }
 
@@ -124,7 +127,7 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
       await loadData()
       setSuccess(t(editingCategoryId ? 'app.settings.categoryUpdated' : 'app.settings.categoryCreated'))
     } catch (requestError) {
-      setError(requestError.message)
+      setError(errorText(requestError, t))
     }
   }
 
@@ -157,7 +160,7 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
       await loadData()
       setSuccess(t('app.settings.categoryDeleted'))
     } catch (requestError) {
-      setError(requestError.message)
+      setError(errorText(requestError, t))
     }
   }
 
@@ -166,18 +169,20 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
     setError('')
     setSuccess('')
 
+    const payload = { ...accountForm, balance: cleanAmount(accountForm.balance) || '0' }
+
     try {
       if (editingAccountId) {
-        await updateAccount(authToken, editingAccountId, accountForm)
+        await updateAccount(authToken, editingAccountId, payload)
       } else {
-        await createAccount(authToken, accountForm)
+        await createAccount(authToken, payload)
       }
       setAccountForm(initialAccountForm)
       setEditingAccountId(null)
       await loadData()
       setSuccess(t(editingAccountId ? 'app.settings.accountUpdated' : 'app.settings.accountCreated'))
     } catch (requestError) {
-      setError(requestError.message)
+      setError(errorText(requestError, t))
     }
   }
 
@@ -205,7 +210,7 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
       await loadData()
       setSuccess(t('app.settings.accountUpdated'))
     } catch (requestError) {
-      setError(requestError.message)
+      setError(errorText(requestError, t))
     }
   }
 

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 
 import { translations } from './translations'
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const LANGUAGES = [
   { code: 'tl', label: 'Tagalog', htmlLang: 'fil' },
   { code: 'en', label: 'English', htmlLang: 'en' },

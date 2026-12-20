@@ -16,6 +16,15 @@ export const appPageTranslations = {
     'app.common.edit': 'I-edit',
     'app.common.delete': 'Burahin',
 
+    'app.error.amount_not_positive': 'Maglagay ng halagang mas mataas sa zero.',
+    'app.error.amount_negative': 'Hindi puwedeng negative ang naipon.',
+    'app.error.category_type_mismatch': 'Pumili ng kategoryang tugma sa uri ng transaksyon.',
+    'app.error.duplicate_category': 'May kategorya ka nang ganito ang pangalan at uri.',
+    'app.error.duplicate_budget': 'May budget ka na para sa kategorya at buwang ito. I-edit na lang iyon.',
+    'app.notFound.title': 'Hindi makita ang page',
+    'app.notFound.hint': 'Baka mali ang link o inalis na ang page na ito.',
+    'app.notFound.home': 'Bumalik sa Home',
+
     // Account types (keys follow the values in lib/accountTypes.js)
     'app.accountType.wallet': 'Wallet',
     'app.accountType.savings': 'Ipon',
@@ -262,6 +271,15 @@ export const appPageTranslations = {
     'app.common.toAccount': 'to {name}',
     'app.common.edit': 'Edit',
     'app.common.delete': 'Delete',
+
+    'app.error.amount_not_positive': 'Enter an amount greater than zero.',
+    'app.error.amount_negative': 'The saved amount cannot be negative.',
+    'app.error.category_type_mismatch': 'Choose a category that matches the transaction type.',
+    'app.error.duplicate_category': 'You already have a category with this name and type.',
+    'app.error.duplicate_budget': 'You already have a budget for this category and month. Edit that one instead.',
+    'app.notFound.title': 'Page not found',
+    'app.notFound.hint': 'The link may be wrong, or this page was removed.',
+    'app.notFound.home': 'Back to Home',
 
     // Account types (keys follow the values in lib/accountTypes.js)
     'app.accountType.wallet': 'Wallet',

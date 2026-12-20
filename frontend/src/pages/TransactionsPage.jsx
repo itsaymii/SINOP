@@ -10,18 +10,18 @@ import {
 } from '../lib/finance'
 import { useLanguage } from '../i18n/LanguageContext'
 import { useCurrency } from '../lib/currency'
+import { cleanAmount, errorText, todayIso } from '../lib/forms'
 import { formatMoney } from '../lib/money'
 
-
-const emptyForm = {
+const createEmptyForm = () => ({
   amount: '',
   category: '',
   account: '',
   transfer_account: '',
   transaction_type: 'expense',
-  transaction_date: new Date().toISOString().slice(0, 10),
+  transaction_date: todayIso(),
   notes: '',
-}
+})
 
 const surfaceClass = 'rounded-[2rem] border border-slate-200/80 bg-[linear-gradient(180deg,rgba(255,255,255,0.97)_0%,rgba(248,250,252,0.95)_100%)] p-6 shadow-[0_18px_50px_rgba(15,23,42,0.06)] backdrop-blur sm:p-8'
 const inputClass = 'w-full rounded-[1.25rem] border border-slate-200/90 bg-white px-4 py-3.5 text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] outline-none transition duration-200 placeholder:text-slate-400 focus:border-cyan-300 focus:ring-4 focus:ring-cyan-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400'
@@ -54,7 +54,7 @@ export function TransactionsPage({ authToken }) {
   const [typeFilter, setTypeFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [sortOrder, setSortOrder] = useState('-transaction_date')
-  const [form, setForm] = useState(emptyForm)
+  const [form, setForm] = useState(createEmptyForm)
   const [editingId, setEditingId] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -79,16 +79,18 @@ export function TransactionsPage({ authToken }) {
 
       setTransactions(transactionData)
       setCategories(categoryData)
-      setAccounts(accountData.filter((account) => account.is_active !== false))
+      const activeAccounts = accountData.filter((account) => account.is_active !== false)
+      const firstExpenseCategory = categoryData.find((category) => category.category_type === 'expense')
+      setAccounts(activeAccounts)
 
-      if (!form.account && accountData[0]) {
-        setForm((current) => ({ ...current, account: String(accountData[0].id) }))
+      if (!form.account && activeAccounts[0]) {
+        setForm((current) => ({ ...current, account: String(activeAccounts[0].id) }))
       }
-      if (!form.category && categoryData[0]) {
-        setForm((current) => ({ ...current, category: String(categoryData[0].id) }))
+      if (!form.category && firstExpenseCategory) {
+        setForm((current) => ({ ...current, category: String(firstExpenseCategory.id) }))
       }
     } catch (requestError) {
-      setError(requestError.message)
+      setError(errorText(requestError, t))
     } finally {
       setLoading(false)
     }
@@ -109,6 +111,9 @@ export function TransactionsPage({ authToken }) {
 
     return categories.filter((category) => category.category_type === form.transaction_type)
   }, [categories, form.transaction_type])
+  // Switching between income and expense can leave a category of the other type in the form.
+  // Use only a category that is in the list, so what is saved is what the user sees.
+  const selectedCategory = filteredCategories.some((category) => String(category.id) === form.category) ? form.category : ''
 
   function updateForm(field, value) {
     setForm((current) => {
@@ -139,8 +144,8 @@ export function TransactionsPage({ authToken }) {
 
     const payload = {
       ...form,
-      amount: form.amount,
-      category: form.transaction_type === 'transfer' ? null : form.category || null,
+      amount: cleanAmount(form.amount),
+      category: selectedCategory || null,
       account: form.account,
       transfer_account: form.transaction_type === 'transfer' ? form.transfer_account || null : null,
     }
@@ -153,7 +158,7 @@ export function TransactionsPage({ authToken }) {
       }
 
       setForm((current) => ({
-        ...emptyForm,
+        ...createEmptyForm(),
         account: current.account,
         category: current.category,
         transfer_account: '',
@@ -161,7 +166,7 @@ export function TransactionsPage({ authToken }) {
       setEditingId(null)
       await loadData()
     } catch (requestError) {
-      setError(requestError.message)
+      setError(errorText(requestError, t))
     }
   }
 
@@ -189,7 +194,7 @@ export function TransactionsPage({ authToken }) {
       await deleteTransaction(authToken, id)
       await loadData()
     } catch (requestError) {
-      setError(requestError.message)
+      setError(errorText(requestError, t))
     }
   }
 
@@ -270,7 +275,7 @@ export function TransactionsPage({ authToken }) {
                 <span className="text-sm font-semibold text-slate-800">{t('app.common.category')}</span>
                 <div className="relative">
                   <select
-                    value={form.category}
+                    value={selectedCategory}
                     onChange={(event) => updateForm('category', event.target.value)}
                     disabled={!hasAccounts || form.transaction_type === 'transfer'}
                     className={selectClass}
@@ -351,7 +356,7 @@ export function TransactionsPage({ authToken }) {
                 type="button"
                 onClick={() => {
                   setEditingId(null)
-                  setForm((current) => ({ ...emptyForm, account: current.account, category: current.category, transfer_account: '' }))
+                  setForm((current) => ({ ...createEmptyForm(), account: current.account, category: current.category, transfer_account: '' }))
                 }}
                 className="inline-flex rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-bold tracking-[0.01em] text-slate-700 transition hover:bg-slate-50"
               >

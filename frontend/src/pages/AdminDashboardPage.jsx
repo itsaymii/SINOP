@@ -350,28 +350,24 @@ function OverviewSection({ summary, users, logs, onViewDetails }) {
     {
       label: 'Total Users',
       value: formatNumber(summary.total_users),
-      change: '+12.4%',
       icon: Users,
       tone: 'blue',
     },
     {
       label: 'Active Users',
       value: formatNumber(summary.active_users),
-      change: '+8.2%',
       icon: Activity,
       tone: 'emerald',
     },
     {
       label: 'Total Accounts',
       value: formatNumber(summary.total_accounts),
-      change: '+5.7%',
       icon: Wallet,
       tone: 'orange',
     },
     {
       label: 'Transactions',
       value: formatNumber(summary.total_transactions),
-      change: '+18.9%',
       icon: Wallet,
       tone: 'violet',
     },
@@ -1500,13 +1496,13 @@ function PageHero({ title, description, icon }) {
   )
 }
 
-function StatCard({ label, value, change, icon }) {
+function StatCard({ label, value, tone, icon }) {
   const toneClass = {
     blue: 'bg-blue-50 text-blue-600',
     emerald: 'bg-emerald-50 text-emerald-600',
     orange: 'bg-orange-50 text-orange-600',
     violet: 'bg-violet-50 text-violet-600',
-  }[change.includes('+') ? 'blue' : 'violet']
+  }[tone]
   const IconComponent = icon
 
   return (
@@ -1515,9 +1511,6 @@ function StatCard({ label, value, change, icon }) {
         <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${toneClass}`}>
           <IconComponent className="h-5 w-5" />
         </div>
-        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-black text-emerald-600">
-          {change}
-        </span>
       </div>
 
       <p className="text-sm font-bold text-slate-500">{label}</p>

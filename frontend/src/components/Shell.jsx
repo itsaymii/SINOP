@@ -21,6 +21,7 @@ export function Shell({ children, authToken, isAuthenticated, currentUser, onLog
   const activeNavItems = isAuthenticated ? authenticatedNavItems : navItems
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- close the menus after moving to another page
     setIsMenuOpen(false)
     setIsProfileMenuOpen(false)
   }, [location.pathname])

@@ -10,6 +10,7 @@ import { ContactPage } from './pages/ContactPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { HomePage } from './pages/HomePage'
 import { InsightsPage } from './pages/InsightsPage'
+import { NotFoundPage } from './pages/NotFoundPage'
 import { PlanningPage } from './pages/PlanningPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -320,6 +321,7 @@ function App() {
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/login" element={<Navigate to="/?auth=login" replace />} />
           <Route path="/register" element={<Navigate to="/?auth=register" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Shell>
     </CurrencyProvider>

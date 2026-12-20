@@ -5,6 +5,7 @@ import { ACCOUNT_TYPE_OPTIONS, formatAccountTypeLabel, getSignedAccountBalance, 
 import { createAccount, fetchDashboardSummary } from '../lib/finance'
 import { useLanguage } from '../i18n/LanguageContext'
 import { useCurrency } from '../lib/currency'
+import { cleanAmount } from '../lib/forms'
 import { formatMoney } from '../lib/money'
 
 const initialAccountForm = {
@@ -71,7 +72,7 @@ export function DashboardPage({ authToken }) {
       setIsSavingAccount(true)
       await createAccount(authToken, {
         ...accountForm,
-        balance: accountForm.balance || '0',
+        balance: cleanAmount(accountForm.balance) || '0',
       })
 
       const response = await fetchDashboardSummary(authToken)
