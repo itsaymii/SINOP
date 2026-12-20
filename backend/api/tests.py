@@ -4,6 +4,7 @@ from django.core import mail
 from django.core.cache import cache
 from django.core.management import CommandError, call_command
 from django.test import override_settings
+from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from rest_framework import status
@@ -882,3 +883,72 @@ class AdminAccountManagementTests(APITestCase):
 		response = self.client.get('/api/auth/me/')
 		self.assertEqual(response.status_code, status.HTTP_200_OK)
 		self.assertTrue(response.data['user']['is_superuser'])
+
+
+class InputValidationTests(APITestCase):
+	def setUp(self):
+		self.user = User.objects.create_user(username='vera@example.com', email='vera@example.com', password='SinopSecurePass123!')
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=self.user).key}')
+		self.wallet = FinancialAccount.objects.create(user=self.user, name='Wallet', account_type='wallet', balance='1000')
+		self.food = Category.objects.create(user=self.user, name='Food', category_type='expense')
+		self.salary = Category.objects.create(user=self.user, name='Salary', category_type='income')
+
+	def post_transaction(self, **changes):
+		payload = {'account': self.wallet.id, 'category': self.food.id, 'amount': '50', 'transaction_type': 'expense', 'transaction_date': '2026-12-20', **changes}
+		return self.client.post('/api/transactions/', payload, format='json')
+
+	def test_zero_and_negative_amounts_are_refused_and_balance_stays(self):
+		for amount in ('-50', '0'):
+			response = self.post_transaction(amount=amount)
+			self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+			self.assertEqual(response.data['code'], ['amount_not_positive'])
+		self.wallet.refresh_from_db()
+		self.assertEqual(str(self.wallet.balance), '1000.00')
+
+	def test_planning_items_refuse_negative_amounts(self):
+		items = {
+			'budgets': {'category': self.food.id, 'month': '2026-12-01', 'amount': '-1'},
+			'bills': {'title': 'Net', 'amount': '-1', 'due_date': '2026-12-20'},
+			'income-sources': {'name': 'Job', 'amount': '-1'},
+			'goals': {'name': 'Trip', 'target_amount': '-1'},
+		}
+		for path, payload in items.items():
+			response = self.client.post(f'/api/{path}/', payload, format='json')
+			self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, path)
+		saved = self.client.post('/api/goals/', {'name': 'Trip', 'target_amount': '10', 'current_amount': '-1'}, format='json')
+		self.assertEqual(saved.status_code, status.HTTP_400_BAD_REQUEST)
+
+	def test_duplicate_category_gives_400(self):
+		response = self.client.post('/api/categories/', {'name': 'food', 'category_type': 'expense'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertEqual(response.data['code'], ['duplicate_category'])
+		same_name_other_type = self.client.post('/api/categories/', {'name': 'Food', 'category_type': 'income'}, format='json')
+		self.assertEqual(same_name_other_type.status_code, status.HTTP_201_CREATED)
+		edit_itself = self.client.patch(f'/api/categories/{self.food.id}/', {'name': 'Food', 'color': '#000000'}, format='json')
+		self.assertEqual(edit_itself.status_code, status.HTTP_200_OK)
+
+	def test_duplicate_budget_gives_400(self):
+		payload = {'category': self.food.id, 'month': '2026-12-01', 'amount': '100'}
+		first = self.client.post('/api/budgets/', payload, format='json')
+		self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+		# Any day in the month counts as the same budget month.
+		again = self.client.post('/api/budgets/', {**payload, 'month': '2026-12-15'}, format='json')
+		self.assertEqual(again.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertEqual(again.data['code'], ['duplicate_budget'])
+		edit = self.client.patch(f"/api/budgets/{first.data['id']}/", {**payload, 'amount': '200'}, format='json')
+		self.assertEqual(edit.status_code, status.HTTP_200_OK)
+
+	def test_category_must_match_transaction_type(self):
+		response = self.post_transaction(transaction_type='income')
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertEqual(response.data['code'], ['category_type_mismatch'])
+		self.assertEqual(self.post_transaction(transaction_type='income', category=self.salary.id).status_code, status.HTTP_201_CREATED)
+
+	def test_due_recurring_transaction_without_category_runs(self):
+		RecurringTransaction.objects.create(
+			user=self.user, account=self.wallet, title='Rent', amount='100', transaction_type='expense',
+			frequency='monthly', start_date='2026-01-01', next_run_date=timezone.localdate(),
+		)
+		self.assertEqual(self.client.get('/api/dashboard/').status_code, status.HTTP_200_OK)
+		self.wallet.refresh_from_db()
+		self.assertEqual(str(self.wallet.balance), '900.00')

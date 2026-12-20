@@ -200,13 +200,10 @@ function AppPreview() {
 
 function CategoryDonut() {
   const { t } = useLanguage()
-  let start = 0
   const stops = previewCategories
-    .map((category) => {
-      const end = start + category.share
-      const stop = `${category.color} ${start}% ${end}%`
-      start = end
-      return stop
+    .map((category, index) => {
+      const start = previewCategories.slice(0, index).reduce((total, item) => total + item.share, 0)
+      return `${category.color} ${start}% ${start + category.share}%`
     })
     .join(', ')
 

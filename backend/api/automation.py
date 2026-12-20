@@ -12,6 +12,7 @@ from decimal import Decimal
 
 from django.db import transaction as db_transaction
 from django.db.models import Sum
+from django.utils import timezone
 
 from .models import BillReminder, Budget, Notification, RecurringTransaction, Transaction
 from .serializers import apply_transaction_effect
@@ -55,8 +56,10 @@ def run_recurring_transactions(user, today):
     templates = RecurringTransaction.objects.filter(user=user, is_active=True, next_run_date__lte=today)
     for template_id in templates.values_list('id', flat=True):
         with db_transaction.atomic():
+            # Lock only the template row. PostgreSQL refuses to lock the joined
+            # category, because a template may have no category.
             template = (
-                RecurringTransaction.objects.select_for_update()
+                RecurringTransaction.objects.select_for_update(of=('self',))
                 .select_related('account', 'category')
                 .get(id=template_id)
             )
@@ -128,7 +131,7 @@ def send_budget_alerts(user, today):
 
 
 def process_due_items(user, today=None):
-    today = today or date.today()
+    today = today or timezone.localdate()
     run_recurring_transactions(user, today)
     send_bill_reminders(user, today)
     send_budget_alerts(user, today)

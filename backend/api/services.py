@@ -1,7 +1,6 @@
-from datetime import date
-
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 
 from .models import (
     DashboardWidget,
@@ -74,7 +73,7 @@ DEFAULT_WIDGETS = [
 
 
 def first_day_of_month(value=None):
-    target = value or date.today()
+    target = value or timezone.localdate()
     return target.replace(day=1)
 
 

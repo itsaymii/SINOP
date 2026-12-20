@@ -5,10 +5,11 @@ async function parseResponse(response) {
   const payload = isJson ? await response.json() : null
 
   if (!response.ok) {
-    const detail = payload?.detail || Object.values(payload || {}).flat().find(Boolean) || 'Something went wrong.'
+    const detail = [payload?.detail].flat()[0] || Object.values(payload || {}).flat().find(Boolean) || 'Something went wrong.'
     const error = new Error(detail)
     error.status = response.status
-    error.code = payload?.code
+    // Validation errors arrive as lists, other errors as plain text.
+    error.code = [payload?.code].flat()[0]
     error.payload = payload
     throw error
   }

@@ -27,17 +27,12 @@ import {
   updateIncomeSource,
   updateRecurringTransaction,
 } from '../lib/finance'
+import { errorText, todayIso } from '../lib/forms'
 import { formatMoney } from '../lib/money'
 import { useCurrency } from '../lib/currency'
 
 const inputClass =
   'w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none focus:border-cyan-300'
-
-function todayIso() {
-  const now = new Date()
-  const offset = now.getTimezoneOffset() * 60000
-  return new Date(now.getTime() - offset).toISOString().slice(0, 10)
-}
 
 function formatDate(value, language) {
   if (!value) {
@@ -378,7 +373,7 @@ function PlanSection({ section, authToken, t }) {
       setSuccess(t('app.planning.saved'))
       await load()
     } catch (requestError) {
-      setError(requestError.message)
+      setError(errorText(requestError, t))
     }
   }
 
@@ -396,7 +391,7 @@ function PlanSection({ section, authToken, t }) {
       setSuccess(t('app.planning.deleted'))
       await load()
     } catch (requestError) {
-      setError(requestError.message)
+      setError(errorText(requestError, t))
     }
   }
 
@@ -408,7 +403,7 @@ function PlanSection({ section, authToken, t }) {
       setSuccess(section.extraAction.done)
       await load()
     } catch (requestError) {
-      setError(requestError.message)
+      setError(errorText(requestError, t))
     }
   }
 
@@ -428,7 +423,14 @@ function PlanSection({ section, authToken, t }) {
                 field={field}
                 form={form}
                 value={form[field.name] ?? ''}
-                onChange={(value) => setForm((current) => ({ ...current, [field.name]: value }))}
+                onChange={(value) =>
+                  setForm((current) => ({
+                    ...current,
+                    // Income and expense have different categories, so choose again after switching.
+                    ...(field.name === 'transaction_type' ? { category: '' } : {}),
+                    [field.name]: value,
+                  }))
+                }
               />
             ))}
         </div>

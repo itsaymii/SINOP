@@ -68,6 +68,39 @@ def parse_budget_goal(value):
     return parse_decimal_value(value, 'monthly budget goal')
 
 
+def coded_error(code, message):
+    """A validation error with a code the frontend can translate."""
+    return serializers.ValidationError({'detail': message, 'code': code})
+
+
+class PositiveAmountMixin:
+    """Refuses zero or negative money.
+
+    A negative expense would add money to an account, so the direction must
+    always come from the transaction type and never from the amount's sign.
+    """
+
+    positive_amount_fields = ('amount',)
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        for field_name in self.positive_amount_fields:
+            value = attrs.get(field_name)
+            if value is not None and value <= 0:
+                raise coded_error('amount_not_positive', 'Enter an amount greater than zero.')
+        return attrs
+
+
+def check_category_type(serializer, attrs):
+    """An expense needs an expense category, and income an income category."""
+    if 'category' not in attrs and 'transaction_type' not in attrs:
+        return
+    category = attrs.get('category', getattr(serializer.instance, 'category', None))
+    transaction_type = attrs.get('transaction_type', getattr(serializer.instance, 'transaction_type', None))
+    if category and transaction_type != 'transfer' and category.category_type != transaction_type:
+        raise coded_error('category_type_mismatch', 'Choose a category that matches the transaction type.')
+
+
 def is_liability_account(account):
     return account.account_type in {'credit', 'loan'}
 
@@ -313,8 +346,23 @@ class CategorySerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'category_type', 'color', 'icon', 'is_default', 'created_at', 'updated_at']
         read_only_fields = ['is_default', 'created_at', 'updated_at']
 
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if 'name' not in attrs and 'category_type' not in attrs:
+            return attrs
+        name = attrs.get('name', getattr(self.instance, 'name', ''))
+        category_type = attrs.get('category_type', getattr(self.instance, 'category_type', 'expense'))
+        duplicates = Category.objects.filter(
+            user=self.context['request'].user, name__iexact=name, category_type=category_type
+        )
+        if self.instance:
+            duplicates = duplicates.exclude(pk=self.instance.pk)
+        if duplicates.exists():
+            raise coded_error('duplicate_category', 'You already have a category with this name and type.')
+        return attrs
 
-class RecurringTransactionSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+
+class RecurringTransactionSerializer(PositiveAmountMixin, UserScopedRelationsMixin, serializers.ModelSerializer):
     user_scoped_fields = {'account': 'own', 'category': 'own_or_default'}
 
     class Meta:
@@ -341,12 +389,11 @@ class RecurringTransactionSerializer(UserScopedRelationsMixin, serializers.Model
         attrs = super().validate(attrs)
         if self.instance is None and not attrs.get('next_run_date'):
             attrs['next_run_date'] = attrs['start_date']
-        if attrs.get('amount') is not None and attrs['amount'] <= 0:
-            raise serializers.ValidationError({'amount': 'Enter an amount greater than zero.'})
+        check_category_type(self, attrs)
         return attrs
 
 
-class TransactionSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+class TransactionSerializer(PositiveAmountMixin, UserScopedRelationsMixin, serializers.ModelSerializer):
     user_scoped_fields = {
         'account': 'own',
         'transfer_account': 'own',
@@ -382,6 +429,7 @@ class TransactionSerializer(UserScopedRelationsMixin, serializers.ModelSerialize
         read_only_fields = ['is_auto_generated', 'created_at', 'updated_at']
 
     def validate(self, attrs):
+        attrs = super().validate(attrs)
         request = self.context.get('request')
         user = getattr(request, 'user', None)
         instance = getattr(self, 'instance', None)
@@ -410,6 +458,7 @@ class TransactionSerializer(UserScopedRelationsMixin, serializers.ModelSerialize
             attrs['category'] = None
         else:
             attrs['transfer_account'] = None
+            check_category_type(self, attrs)
 
         return attrs
 
@@ -431,7 +480,7 @@ class TransactionSerializer(UserScopedRelationsMixin, serializers.ModelSerialize
         return instance
 
 
-class BudgetSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+class BudgetSerializer(PositiveAmountMixin, UserScopedRelationsMixin, serializers.ModelSerializer):
     user_scoped_fields = {'category': 'own_or_default'}
 
     category_name = serializers.CharField(source='category.name', read_only=True)
@@ -458,6 +507,19 @@ class BudgetSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
         # A budget covers a whole month, so it is always stored on the 1st.
         return value.replace(day=1)
 
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        duplicates = Budget.objects.filter(
+            user=self.context['request'].user,
+            category=attrs.get('category', getattr(self.instance, 'category', None)),
+            month=attrs.get('month', getattr(self.instance, 'month', None)),
+        )
+        if self.instance:
+            duplicates = duplicates.exclude(pk=self.instance.pk)
+        if duplicates.exists():
+            raise coded_error('duplicate_budget', 'You already have a budget for this category and month.')
+        return attrs
+
     def get_spent(self, budget):
         month_start = budget.month.replace(day=1)
         next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
@@ -471,7 +533,7 @@ class BudgetSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
         return str(Decimal(total or 0).quantize(Decimal('0.01')))
 
 
-class IncomeSourceSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+class IncomeSourceSerializer(PositiveAmountMixin, UserScopedRelationsMixin, serializers.ModelSerializer):
     user_scoped_fields = {'account': 'own'}
 
     account_name = serializers.CharField(source='account.name', read_only=True)
@@ -493,7 +555,7 @@ class IncomeSourceSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
         read_only_fields = ['created_at', 'updated_at']
 
 
-class BillReminderSerializer(UserScopedRelationsMixin, serializers.ModelSerializer):
+class BillReminderSerializer(PositiveAmountMixin, UserScopedRelationsMixin, serializers.ModelSerializer):
     user_scoped_fields = {'account': 'own', 'category': 'own_or_default'}
 
     account_name = serializers.CharField(source='account.name', read_only=True)
@@ -520,7 +582,10 @@ class BillReminderSerializer(UserScopedRelationsMixin, serializers.ModelSerializ
         read_only_fields = ['created_at', 'updated_at']
 
 
-class SavingsGoalSerializer(serializers.ModelSerializer):
+class SavingsGoalSerializer(PositiveAmountMixin, serializers.ModelSerializer):
+    # The saved amount may be zero (a new goal), but never negative.
+    positive_amount_fields = ('target_amount',)
+
     progress_percentage = serializers.SerializerMethodField()
 
     class Meta:
@@ -537,6 +602,12 @@ class SavingsGoalSerializer(serializers.ModelSerializer):
             'updated_at',
         ]
         read_only_fields = ['created_at', 'updated_at']
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if attrs.get('current_amount') is not None and attrs['current_amount'] < 0:
+            raise coded_error('amount_negative', 'The saved amount cannot be negative.')
+        return attrs
 
     def get_progress_percentage(self, goal):
         if not goal.target_amount:
@@ -662,7 +733,7 @@ class SecurityLogSerializer(serializers.ModelSerializer):
         return obj.user.email if obj.user else 'System'
         
     def get_time(self, obj):
-        return obj.created_at.strftime('%b %d, %Y %I:%M %p')
+        return timezone.localtime(obj.created_at).strftime('%b %d, %Y %I:%M %p')
 
 
 def check_new_password(password, user=None):
