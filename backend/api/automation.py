@@ -14,7 +14,7 @@ from django.db import transaction as db_transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from .models import BillReminder, Budget, Notification, RecurringTransaction, Transaction
+from .models import BillReminder, Budget, Notification, RecurringTransaction, SavingsGoal, Transaction
 from .serializers import apply_transaction_effect
 
 # Never create more than this many past runs of one recurring item at once,
@@ -135,3 +135,14 @@ def process_due_items(user, today=None):
     run_recurring_transactions(user, today)
     send_bill_reminders(user, today)
     send_budget_alerts(user, today)
+    send_goal_milestones(user)
+
+
+def send_goal_milestones(user):
+    """Cheers the user on when a savings goal reaches half, and when it is reached."""
+    for goal in SavingsGoal.objects.filter(user=user, target_amount__gt=0):
+        progress = goal.current_amount / goal.target_amount * 100
+        if progress >= 100:
+            notify_once(user, 'goal', f'Goal reached: {goal.name}', f'You saved {goal.current_amount} of {goal.target_amount}. Congratulations!')
+        elif progress >= 50:
+            notify_once(user, 'goal', f'Halfway there: {goal.name}', f'You have saved half of your {goal.target_amount} goal.')

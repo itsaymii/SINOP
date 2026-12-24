@@ -8,9 +8,11 @@ from .models import (
     Budget,
     Category,
     DashboardWidget,
+    Debt,
     FinancialAccount,
     IncomeSource,
     Notification,
+    Paluwagan,
     RecurringTransaction,
     SavingsGoal,
     Transaction,
@@ -130,3 +132,18 @@ admin_site.register(BillReminder, BillReminderAdmin)
 admin_site.register(SavingsGoal, SavingsGoalAdmin)
 admin_site.register(Notification, NotificationAdmin)
 admin_site.register(DashboardWidget, DashboardWidgetAdmin)
+
+
+class DebtAdmin(admin.ModelAdmin):
+    list_display = ('person_name', 'user', 'direction', 'amount', 'paid_amount', 'due_date')
+    list_filter = ('direction',)
+    search_fields = ('person_name', 'user__email')
+
+
+class PaluwaganAdmin(admin.ModelAdmin):
+    list_display = ('name', 'user', 'contribution_amount', 'frequency', 'start_date')
+    search_fields = ('name', 'user__email')
+
+
+admin_site.register(Debt, DebtAdmin)
+admin_site.register(Paluwagan, PaluwaganAdmin)

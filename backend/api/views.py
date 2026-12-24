@@ -1,4 +1,6 @@
+import csv
 from datetime import date
+from decimal import Decimal, InvalidOperation
 import ipaddress
 from urllib.parse import urlparse
 from django.conf import settings
@@ -10,6 +12,8 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from django.db import transaction as db_transaction
 from django.db.models import Q
+from django.http import HttpResponse
+from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from .authentication import ExpiringTokenAuthentication, issue_token
 from rest_framework.authtoken.models import Token
@@ -27,9 +31,11 @@ from .models import (
     Budget,
     Category,
     DashboardWidget,
+    Debt,
     FinancialAccount,
     IncomeSource,
     Notification,
+    Paluwagan,
     RecurringTransaction,
     SavingsGoal,
     Transaction,
@@ -43,10 +49,14 @@ from .serializers import (
     BudgetSerializer,
     CategorySerializer,
     DashboardWidgetSerializer,
+    DebtSerializer,
+    DeleteAccountSerializer,
     FinancialAccountSerializer,
     IncomeSourceSerializer,
     LoginSerializer,
     NotificationSerializer,
+    OnboardingSerializer,
+    PaluwaganSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     ProfileUpdateSerializer,
@@ -218,6 +228,33 @@ def me(request):
         serializer.is_valid(raise_exception=True)
         serializer.save()
 
+    return Response({'user': UserSerializer(request.user).data})
+
+
+@api_view(['POST'])
+@authentication_classes([ExpiringTokenAuthentication])
+@permission_classes([IsAuthenticated])
+def delete_account(request):
+    """Deletes the signed-in user and everything they saved. The password must be entered again."""
+    serializer = DeleteAccountSerializer(data=request.data, context={'request': request})
+    serializer.is_valid(raise_exception=True)
+    user = request.user
+    if user.is_staff or user.is_superuser:
+        raise ValidationError(
+            {'detail': 'Admin accounts cannot be deleted here.', 'code': 'admin_cannot_delete'}
+        )
+    log_security_event(request, f'Account deleted: {user.email}', user=None)
+    user.delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(['POST'])
+@authentication_classes([ExpiringTokenAuthentication])
+@permission_classes([IsAuthenticated])
+def onboarding(request):
+    serializer = OnboardingSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    serializer.save(request.user)
     return Response({'user': UserSerializer(request.user).data})
 
 
@@ -396,6 +433,7 @@ class TransactionViewSet(UserOwnedModelViewSet):
         start_date = self.request.query_params.get('start_date')
         end_date = self.request.query_params.get('end_date')
         search = self.request.query_params.get('search')
+        account = self.request.query_params.get('account')
         sort = self.request.query_params.get('sort', '-transaction_date')
 
         if transaction_type:
@@ -406,17 +444,109 @@ class TransactionViewSet(UserOwnedModelViewSet):
             if not category.isdigit():
                 raise ValidationError({'category': 'Category must be a number.'})
             queryset = queryset.filter(category_id=int(category))
+        if account:
+            if not account.isdigit():
+                raise ValidationError({'account': 'Account must be a number.'})
+            queryset = queryset.filter(Q(account_id=int(account)) | Q(transfer_account_id=int(account)))
         if start_date:
             queryset = queryset.filter(transaction_date__gte=parse_query_date(start_date, 'start_date'))
         if end_date:
             queryset = queryset.filter(transaction_date__lte=parse_query_date(end_date, 'end_date'))
         if search:
-            queryset = queryset.filter(Q(notes__icontains=search) | Q(category__name__icontains=search))
+            queryset = queryset.filter(
+                Q(notes__icontains=search) | Q(category__name__icontains=search) | Q(account__name__icontains=search)
+            )
 
         allowed_sorts = {'transaction_date', '-transaction_date', 'amount', '-amount', 'created_at', '-created_at'}
         if sort in allowed_sorts:
             queryset = queryset.order_by(sort)
         return queryset
+
+    @action(detail=False, methods=['get'])
+    def export(self, request):
+        """The filtered transactions as a CSV file that Excel and Google Sheets can open."""
+        response = HttpResponse(content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = f'attachment; filename="sinop-transactions-{timezone.localdate()}.csv"'
+        # The byte-order mark makes Excel read ₱ and accented names correctly.
+        response.write('\ufeff')
+        writer = csv.writer(response)
+        writer.writerow(['Date', 'Type', 'Amount', 'Account', 'To account', 'Category', 'Notes'])
+        for item in self.get_queryset().iterator():
+            writer.writerow(
+                [
+                    item.transaction_date.isoformat(),
+                    item.transaction_type,
+                    str(item.amount),
+                    item.account.name,
+                    item.transfer_account.name if item.transfer_account else '',
+                    item.category.name if item.category else '',
+                    safe_csv_cell(item.notes),
+                ]
+            )
+        return response
+
+    @action(detail=True, methods=['get'])
+    def receipt(self, request, pk=None):
+        return Response({'receipt': self.get_object().receipt})
+
+
+def safe_csv_cell(value):
+    """Stops a note such as '=HYPERLINK(...)' from running as a formula when the file is opened."""
+    if value and value[0] in '=+-@\t\r':
+        return "'" + value
+    return value
+
+
+def parse_positive_amount(value):
+    try:
+        amount = Decimal(str(value).replace(',', ''))
+    except (InvalidOperation, ValueError):
+        amount = Decimal('0')
+    if not amount.is_finite() or amount <= 0:
+        raise ValidationError({'detail': 'Enter an amount greater than zero.', 'code': 'amount_not_positive'})
+    return amount.quantize(Decimal('0.01'))
+
+
+class DebtViewSet(UserOwnedModelViewSet):
+    queryset = Debt.objects.all()
+    serializer_class = DebtSerializer
+
+    @action(detail=True, methods=['post'])
+    def add_payment(self, request, pk=None):
+        """Records a partial or full payment. A payment bigger than what is left settles the debt."""
+        debt = self.get_object()
+        amount = parse_positive_amount(request.data.get('amount'))
+        debt.paid_amount = min(debt.paid_amount + amount, debt.amount)
+        debt.save(update_fields=['paid_amount', 'updated_at'])
+        return Response(DebtSerializer(debt, context=self.get_serializer_context()).data)
+
+
+class PaluwaganViewSet(UserOwnedModelViewSet):
+    queryset = Paluwagan.objects.all()
+    serializer_class = PaluwaganSerializer
+
+    @action(detail=True, methods=['post'])
+    def toggle_paid(self, request, pk=None):
+        """Marks a round as paid, or unpaid if it already was. Without a round, uses the oldest unpaid one so far."""
+        group = self.get_object()
+        status_now = PaluwaganSerializer(group).data['status']
+        number = request.data.get('round')
+        if number in (None, ''):
+            due = status_now['unpaid_due']
+            if not due:
+                raise ValidationError({'detail': 'There is no unpaid round yet.', 'code': 'nothing_due'})
+            number = due[0]
+        try:
+            number = int(number)
+        except (TypeError, ValueError):
+            number = 0
+        if not 1 <= number <= status_now['total_rounds']:
+            raise ValidationError({'detail': 'That round does not exist.', 'code': 'round_invalid'})
+        paid = {int(item) for item in group.paid_rounds or []}
+        paid.symmetric_difference_update({number})
+        group.paid_rounds = sorted(paid)
+        group.save(update_fields=['paid_rounds', 'updated_at'])
+        return Response(PaluwaganSerializer(group, context=self.get_serializer_context()).data)
 
 class BudgetViewSet(UserOwnedModelViewSet):
     queryset = Budget.objects.select_related('category').all()

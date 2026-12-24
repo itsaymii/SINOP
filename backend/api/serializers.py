@@ -17,10 +17,12 @@ from .models import (
     Budget,
     Category,
     DashboardWidget,
+    Debt,
     FinancialAccount,
     Feedback,
     IncomeSource,
     Notification,
+    Paluwagan,
     RecurringTransaction,
     SavingsGoal,
     SecurityLog,
@@ -28,7 +30,8 @@ from .models import (
     UserProfile,
     UserSettings,
 )
-from .services import bootstrap_user_data, ensure_profile
+from .schedules import paluwagan_status
+from .services import bootstrap_user_data, ensure_profile, ensure_settings
 
 User = get_user_model()
 
@@ -99,6 +102,10 @@ def check_category_type(serializer, attrs):
     transaction_type = attrs.get('transaction_type', getattr(serializer.instance, 'transaction_type', None))
     if category and transaction_type != 'transfer' and category.category_type != transaction_type:
         raise coded_error('category_type_mismatch', 'Choose a category that matches the transaction type.')
+
+
+# About 750 KB of photo once decoded. The app shrinks photos well below this before sending them.
+MAX_RECEIPT_LENGTH = 1_000_000
 
 
 def is_liability_account(account):
@@ -314,7 +321,7 @@ class ProfileUpdateSerializer(serializers.Serializer):
 class UserSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = UserSettings
-        fields = ['dark_mode', 'currency', 'locale', 'two_factor_enabled']
+        fields = ['dark_mode', 'currency', 'locale', 'two_factor_enabled', 'pay_schedule', 'onboarding_completed']
 
 
 class DashboardWidgetSerializer(serializers.ModelSerializer):
@@ -405,6 +412,10 @@ class TransactionSerializer(PositiveAmountMixin, UserScopedRelationsMixin, seria
     transfer_account_name = serializers.CharField(source='transfer_account.name', read_only=True)
     category_name = serializers.CharField(source='category.name', read_only=True)
     category_color = serializers.CharField(source='category.color', read_only=True)
+    # The photo itself is large, so lists only say whether there is one.
+    # GET /api/transactions/<id>/receipt/ returns the photo.
+    receipt = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    has_receipt = serializers.SerializerMethodField()
 
     class Meta:
         model = Transaction
@@ -422,14 +433,33 @@ class TransactionSerializer(PositiveAmountMixin, UserScopedRelationsMixin, seria
             'transaction_type',
             'transaction_date',
             'notes',
+            'receipt',
+            'has_receipt',
             'is_auto_generated',
             'created_at',
             'updated_at',
         ]
         read_only_fields = ['is_auto_generated', 'created_at', 'updated_at']
 
+    def get_has_receipt(self, transaction):
+        return bool(transaction.receipt)
+
+    @staticmethod
+    def check_receipt(value):
+        # Checked in validate() so the error code reaches the app at the top level.
+        if not value:
+            return ''
+        allowed = ('data:image/jpeg;base64,', 'data:image/png;base64,', 'data:image/webp;base64,')
+        if not value.startswith(allowed):
+            raise coded_error('receipt_invalid', 'The receipt must be a JPEG, PNG or WebP photo.')
+        if len(value) > MAX_RECEIPT_LENGTH:
+            raise coded_error('receipt_too_large', 'The receipt photo is too large.')
+        return value
+
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        if 'receipt' in attrs:
+            attrs['receipt'] = self.check_receipt(attrs['receipt'])
         request = self.context.get('request')
         user = getattr(request, 'user', None)
         instance = getattr(self, 'instance', None)
@@ -793,3 +823,134 @@ class OwnPasswordChangeSerializer(serializers.Serializer):
 
     def validate_new_password(self, value):
         return check_new_password(value, self.context['request'].user)
+
+
+
+class DebtSerializer(PositiveAmountMixin, serializers.ModelSerializer):
+    remaining = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    is_settled = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = Debt
+        fields = [
+            'id', 'person_name', 'direction', 'amount', 'paid_amount', 'remaining', 'is_settled',
+            'due_date', 'notes', 'created_at', 'updated_at',
+        ]
+        read_only_fields = ['created_at', 'updated_at']
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        amount = attrs.get('amount', getattr(self.instance, 'amount', None))
+        paid = attrs.get('paid_amount', getattr(self.instance, 'paid_amount', Decimal('0')))
+        if paid is not None and paid < 0:
+            raise coded_error('amount_negative', 'The paid amount cannot be negative.')
+        if amount is not None and paid is not None and paid > amount:
+            raise coded_error('paid_over_total', 'The paid amount cannot be more than the total.')
+        return attrs
+
+
+class PaluwaganSerializer(PositiveAmountMixin, serializers.ModelSerializer):
+    positive_amount_fields = ('contribution_amount',)
+    status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Paluwagan
+        fields = [
+            'id', 'name', 'contribution_amount', 'frequency', 'start_date', 'members', 'my_position',
+            'paid_rounds', 'status', 'created_at', 'updated_at',
+        ]
+        read_only_fields = ['paid_rounds', 'created_at', 'updated_at']
+
+    @staticmethod
+    def clean_members(value):
+        if not isinstance(value, list):
+            raise coded_error('members_invalid', 'List the members by name.')
+        names = [str(name).strip()[:100] for name in value if str(name).strip()]
+        if len(names) < 2:
+            raise coded_error('members_too_few', 'A paluwagan needs at least 2 members.')
+        if len(names) > 60:
+            raise coded_error('members_too_many', 'A paluwagan can have at most 60 members.')
+        return names
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if 'members' in attrs:
+            attrs['members'] = self.clean_members(attrs['members'])
+        members = attrs.get('members', getattr(self.instance, 'members', []))
+        position = attrs.get('my_position', getattr(self.instance, 'my_position', None))
+        if position is not None and not 1 <= position <= len(members):
+            raise coded_error('position_invalid', 'Your turn must be one of the rounds.')
+        return attrs
+
+    def get_status(self, group):
+        return paluwagan_status(group, timezone.localdate())
+
+
+class OnboardingAccountSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=255)
+    account_type = serializers.ChoiceField(choices=FinancialAccount.ACCOUNT_TYPE_CHOICES)
+    institution = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    balance = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0'), required=False)
+
+
+class OnboardingSerializer(serializers.Serializer):
+    """First-run setup: the user's accounts, pay and pay schedule in one step."""
+
+    skip = serializers.BooleanField(required=False, default=False)
+    accounts = OnboardingAccountSerializer(many=True, required=False)
+    monthly_income = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal('0'), required=False, allow_null=True
+    )
+    pay_schedule = serializers.ChoiceField(choices=UserSettings.PAY_SCHEDULE_CHOICES, required=False)
+    monthly_budget_goal = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal('0'), required=False, allow_null=True
+    )
+
+    def validate(self, attrs):
+        if len(attrs.get('accounts', [])) > 10:
+            raise coded_error('too_many_accounts', 'Add at most 10 accounts here. You can add more later.')
+        return attrs
+
+    @db_transaction.atomic
+    def save(self, user):
+        data = self.validated_data
+        settings = ensure_settings(user)
+        if not data.get('skip'):
+            created = []
+            for account in data.get('accounts', []):
+                created.append(
+                    FinancialAccount.objects.create(
+                        user=user,
+                        name=account['name'],
+                        account_type=account['account_type'],
+                        institution=account.get('institution', ''),
+                        balance=account.get('balance') or Decimal('0'),
+                    )
+                )
+            income = data.get('monthly_income')
+            if income:
+                IncomeSource.objects.create(
+                    user=user,
+                    account=created[0] if created else None,
+                    name='Sahod',
+                    amount=income,
+                    frequency='monthly',
+                )
+            if data.get('pay_schedule'):
+                settings.pay_schedule = data['pay_schedule']
+            if data.get('monthly_budget_goal') is not None:
+                profile = ensure_profile(user)
+                profile.monthly_budget_goal = data['monthly_budget_goal']
+                profile.save(update_fields=['monthly_budget_goal', 'updated_at'])
+        settings.onboarding_completed = True
+        settings.save()
+        return settings
+
+
+class DeleteAccountSerializer(serializers.Serializer):
+    password = serializers.CharField(write_only=True)
+
+    def validate(self, attrs):
+        if not self.context['request'].user.check_password(attrs['password']):
+            raise coded_error('wrong_password', 'Your password is not correct.')
+        return attrs

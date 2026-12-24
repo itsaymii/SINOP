@@ -952,3 +952,144 @@ class InputValidationTests(APITestCase):
 		self.assertEqual(self.client.get('/api/dashboard/').status_code, status.HTTP_200_OK)
 		self.wallet.refresh_from_db()
 		self.assertEqual(str(self.wallet.balance), '900.00')
+
+
+class UxFeatureTests(APITestCase):
+	def setUp(self):
+		self.user = User.objects.create_user(username='lia@example.com', email='lia@example.com', password='SinopSecurePass123!')
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=self.user).key}')
+		self.wallet = FinancialAccount.objects.create(user=self.user, name='GCash', account_type='ewallet', balance='1000')
+		self.food = Category.objects.create(user=self.user, name='Food', category_type='expense')
+
+	def add_expense(self, amount, day, **extra):
+		payload = {'account': self.wallet.id, 'category': self.food.id, 'amount': amount, 'transaction_type': 'expense', 'transaction_date': str(day), **extra}
+		return self.client.post('/api/transactions/', payload, format='json')
+
+	def test_onboarding_creates_accounts_income_and_schedule(self):
+		other = User.objects.create_user(username='new@example.com', email='new@example.com', password='SinopSecurePass123!')
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=other).key}')
+		response = self.client.post('/api/onboarding/', {
+			'accounts': [{'name': 'Maya', 'account_type': 'ewallet', 'institution': 'maya', 'balance': '500'}, {'name': 'Cash', 'account_type': 'cash'}],
+			'monthly_income': '30000', 'pay_schedule': 'semi_monthly', 'monthly_budget_goal': '20000',
+		}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		self.assertTrue(response.data['user']['settings']['onboarding_completed'])
+		self.assertEqual(response.data['user']['settings']['pay_schedule'], 'semi_monthly')
+		self.assertEqual(FinancialAccount.objects.filter(user=other).count(), 2)
+		self.assertEqual(other.income_sources.get().amount, 30000)
+		skip = self.client.post('/api/onboarding/', {'skip': True}, format='json')
+		self.assertEqual(skip.status_code, status.HTTP_200_OK)
+		self.assertEqual(FinancialAccount.objects.filter(user=other).count(), 2)
+
+	def test_delete_account_needs_password_and_removes_data(self):
+		wrong = self.client.post('/api/auth/delete-account/', {'password': 'nope'}, format='json')
+		self.assertEqual(wrong.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertEqual(wrong.data['code'], ['wrong_password'])
+		ok = self.client.post('/api/auth/delete-account/', {'password': 'SinopSecurePass123!'}, format='json')
+		self.assertEqual(ok.status_code, status.HTTP_204_NO_CONTENT)
+		self.assertFalse(User.objects.filter(pk=self.user.pk).exists())
+		self.assertFalse(FinancialAccount.objects.filter(name='GCash').exists())
+
+	def test_admins_cannot_delete_themselves_here(self):
+		self.user.is_staff = True
+		self.user.save()
+		response = self.client.post('/api/auth/delete-account/', {'password': 'SinopSecurePass123!'}, format='json')
+		self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+		self.assertTrue(User.objects.filter(pk=self.user.pk).exists())
+
+	def test_export_csv_uses_filters_and_neutralises_formulas(self):
+		self.add_expense('100', '2026-12-01', notes='=HYPERLINK("x")')
+		self.add_expense('200', '2026-11-01', notes='lunch')
+		response = self.client.get('/api/transactions/export/?start_date=2026-12-01')
+		self.assertEqual(response.status_code, status.HTTP_200_OK)
+		body = response.content.decode('utf-8-sig')
+		self.assertIn("'=HYPERLINK", body)
+		self.assertNotIn('lunch', body)
+		self.assertTrue(response['Content-Disposition'].startswith('attachment'))
+
+	def test_account_filter(self):
+		bank = FinancialAccount.objects.create(user=self.user, name='BDO', account_type='bank', balance='0')
+		self.add_expense('10', '2026-12-01')
+		self.add_expense('20', '2026-12-01', account=bank.id)
+		response = self.client.get(f'/api/transactions/?account={bank.id}')
+		self.assertEqual([item['amount'] for item in response.data], ['20.00'])
+
+	def test_receipt_is_saved_hidden_from_lists_and_checked(self):
+		photo = 'data:image/jpeg;base64,' + 'A' * 100
+		created = self.add_expense('10', '2026-12-01', receipt=photo)
+		self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+		self.assertTrue(created.data['has_receipt'])
+		self.assertNotIn('receipt', created.data)
+		self.assertEqual(self.client.get(f"/api/transactions/{created.data['id']}/receipt/").data['receipt'], photo)
+		bad = self.add_expense('10', '2026-12-01', receipt='data:text/html;base64,AAAA')
+		self.assertEqual(bad.data['code'], ['receipt_invalid'])
+		big = self.add_expense('10', '2026-12-01', receipt='data:image/png;base64,' + 'A' * 1_000_001)
+		self.assertEqual(big.data['code'], ['receipt_too_large'])
+
+	def test_debt_payments(self):
+		debt = self.client.post('/api/debts/', {'person_name': 'Ana', 'direction': 'owed_to_me', 'amount': '1000'}, format='json')
+		self.assertEqual(debt.status_code, status.HTTP_201_CREATED)
+		paid = self.client.post(f"/api/debts/{debt.data['id']}/add_payment/", {'amount': '300'}, format='json')
+		self.assertEqual(paid.data['remaining'], '700.00')
+		done = self.client.post(f"/api/debts/{debt.data['id']}/add_payment/", {'amount': '5000'}, format='json')
+		self.assertTrue(done.data['is_settled'])
+		self.assertEqual(done.data['paid_amount'], '1000.00')
+		self.assertEqual(self.client.post(f"/api/debts/{debt.data['id']}/add_payment/", {'amount': '-1'}, format='json').status_code, 400)
+		over = self.client.post('/api/debts/', {'person_name': 'B', 'direction': 'i_owe', 'amount': '10', 'paid_amount': '20'}, format='json')
+		self.assertEqual(over.data['code'], ['paid_over_total'])
+
+	def test_paluwagan_rounds_and_payments(self):
+		start = timezone.localdate() - timezone.timedelta(days=8)
+		group = self.client.post('/api/paluwagan/', {
+			'name': 'Office', 'contribution_amount': '500', 'frequency': 'weekly', 'start_date': str(start),
+			'members': ['Ana', ' Ben ', '', 'Me'], 'my_position': 3,
+		}, format='json')
+		self.assertEqual(group.status_code, status.HTTP_201_CREATED)
+		state = group.data['status']
+		self.assertEqual(group.data['members'], ['Ana', 'Ben', 'Me'])
+		self.assertEqual(state['current_round'], 2)
+		self.assertEqual(state['current_recipient'], 'Ben')
+		self.assertEqual(state['payout_amount'], '1500.00')
+		self.assertEqual(state['unpaid_due'], [1, 2])
+		self.assertTrue(state['my_round']['is_mine'])
+		paid = self.client.post(f"/api/paluwagan/{group.data['id']}/toggle_paid/", {}, format='json')
+		self.assertEqual(paid.data['paid_rounds'], [1])
+		self.assertEqual(paid.data['status']['unpaid_due'], [2])
+		bad = self.client.post('/api/paluwagan/', {'name': 'X', 'contribution_amount': '5', 'start_date': str(start), 'members': ['Solo']}, format='json')
+		self.assertEqual(bad.data['code'], ['members_too_few'])
+		turn = self.client.post('/api/paluwagan/', {'name': 'X', 'contribution_amount': '5', 'start_date': str(start), 'members': ['A', 'B'], 'my_position': 5}, format='json')
+		self.assertEqual(turn.data['code'], ['position_invalid'])
+
+	def test_semi_monthly_round_dates(self):
+		from datetime import date
+		from .schedules import pay_period, round_dates
+		self.assertEqual(round_dates(date(2026, 2, 10), 'semi_monthly', 4), [date(2026, 2, 15), date(2026, 2, 28), date(2026, 3, 15), date(2026, 3, 31)])
+		self.assertEqual(pay_period(date(2026, 12, 20), 'semi_monthly'), (date(2026, 12, 16), date(2026, 12, 31)))
+		self.assertEqual(pay_period(date(2026, 12, 3), 'monthly'), (date(2026, 12, 1), date(2026, 12, 31)))
+
+	def test_dashboard_weekly_streak_milestones_and_pay_period(self):
+		today = timezone.localdate()
+		self.add_expense('300', today)
+		self.add_expense('100', today - timezone.timedelta(days=7))
+		Budget.objects.create(user=self.user, category=self.food, month=today.replace(day=1), amount='1000')
+		self.client.patch('/api/settings/', {'pay_schedule': 'semi_monthly'}, format='json')
+		data = self.client.get('/api/dashboard/').data
+		self.assertEqual(data['weekly']['this_week_expenses'], '300.00')
+		self.assertEqual(data['weekly']['top_category'], 'Food')
+		self.assertEqual(data['streak'], {'days': 1, 'logged_today': True})
+		self.assertIn({'code': 'transactions', 'value': 1}, data['milestones']['reached'])
+		self.assertEqual(data['pay_period']['budget'], '500.00')
+		self.assertEqual(data['pay_period']['schedule'], 'semi_monthly')
+
+	def test_goal_milestone_notification(self):
+		from .models import SavingsGoal
+		SavingsGoal.objects.create(user=self.user, name='Trip', target_amount='100', current_amount='60')
+		self.client.get('/api/dashboard/')
+		self.assertTrue(Notification.objects.filter(user=self.user, title='Halfway there: Trip').exists())
+
+	def test_other_users_cannot_touch_my_debts_or_paluwagan(self):
+		debt = self.client.post('/api/debts/', {'person_name': 'Ana', 'direction': 'i_owe', 'amount': '10'}, format='json')
+		other = User.objects.create_user(username='x@example.com', email='x@example.com', password='SinopSecurePass123!')
+		self.client.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=other).key}')
+		self.assertEqual(self.client.get(f"/api/debts/{debt.data['id']}/").status_code, 404)
+		self.assertEqual(self.client.post(f"/api/debts/{debt.data['id']}/add_payment/", {'amount': '1'}, format='json').status_code, 404)

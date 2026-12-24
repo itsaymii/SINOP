@@ -40,9 +40,16 @@ from api.serializers import (
     UserSerializer,
 )
 from api.automation import process_due_items
-from api.services import bootstrap_user_data, first_day_of_month
+from api.services import bootstrap_user_data, ensure_settings, first_day_of_month
+
+from .habits import current_pay_period, logging_streak, milestones, weekly_summary
 
 User = get_user_model()
+
+
+def profile_goal(user):
+    profile = getattr(user, 'profile', None)
+    return profile.monthly_budget_goal if profile else None
 
 
 class DashboardSummaryView(APIView):
@@ -56,6 +63,7 @@ class DashboardSummaryView(APIView):
         today = timezone.localdate()
         month_start = first_day_of_month(today)
         next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
+        streak = logging_streak(user, today)
 
         accounts = FinancialAccount.objects.filter(user=user, is_active=True)
         transactions = Transaction.objects.filter(user=user)
@@ -139,6 +147,12 @@ class DashboardSummaryView(APIView):
                 'income_sources': IncomeSourceSerializer(income_sources, many=True).data,
                 'notifications': NotificationSerializer(notifications, many=True).data,
                 'widgets': DashboardWidgetSerializer(widgets, many=True).data,
+                'weekly': weekly_summary(user, today),
+                'streak': streak,
+                'milestones': milestones(user, streak['days']),
+                'pay_period': current_pay_period(
+                    user, today, ensure_settings(user).pay_schedule, profile_goal(user)
+                ),
                 'analytics': {
                     'expenses_by_category': [
                         {

@@ -11,6 +11,10 @@ from .views import (
     BillReminderViewSet,
     BudgetViewSet,
     CategoryViewSet,
+    DebtViewSet,
+    PaluwaganViewSet,
+    delete_account,
+    onboarding,
     DashboardWidgetViewSet,
     FinancialAccountViewSet,
     IncomeSourceViewSet,
@@ -35,6 +39,8 @@ router.register('transactions', TransactionViewSet, basename='transaction')
 router.register('budgets', BudgetViewSet, basename='budget')
 router.register('income-sources', IncomeSourceViewSet, basename='income-source')
 router.register('bills', BillReminderViewSet, basename='bill')
+router.register('debts', DebtViewSet, basename='debt')
+router.register('paluwagan', PaluwaganViewSet, basename='paluwagan')
 router.register('goals', SavingsGoalViewSet, basename='goal')
 router.register('notifications', NotificationViewSet, basename='notification')
 router.register('recurring-transactions', RecurringTransactionViewSet, basename='recurring-transaction')
@@ -49,6 +55,8 @@ urlpatterns = [
     path('auth/login/', login, name='login'),
     path('auth/me/', me, name='me'),
     path('auth/logout/', logout, name='logout'),
+    path('auth/delete-account/', delete_account, name='delete-account'),
+    path('onboarding/', onboarding, name='onboarding'),
     path('auth/password-reset/', password_reset_request, name='password-reset'),
     path('auth/password-reset/confirm/', password_reset_confirm, name='password-reset-confirm'),
     path('settings/', UserSettingsView.as_view(), name='user-settings'),

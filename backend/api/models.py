@@ -25,6 +25,13 @@ class UserSettings(models.Model):
 	currency = models.CharField(max_length=3, choices=CURRENCY_CHOICES, default='PHP')
 	locale = models.CharField(max_length=20, default='en-PH')
 	two_factor_enabled = models.BooleanField(default=False)
+	# 'semi_monthly' means paid on the 15th and the last day of the month (kinsenas at katapusan).
+	PAY_SCHEDULE_CHOICES = [
+		('monthly', 'Monthly'),
+		('semi_monthly', 'Twice a month'),
+	]
+	pay_schedule = models.CharField(max_length=20, choices=PAY_SCHEDULE_CHOICES, default='monthly')
+	onboarding_completed = models.BooleanField(default=False)
 	created_at = models.DateTimeField(auto_now_add=True)
 	updated_at = models.DateTimeField(auto_now=True)
 
@@ -142,6 +149,9 @@ class Transaction(models.Model):
 	transaction_type = models.CharField(max_length=20, choices=TRANSACTION_TYPE_CHOICES)
 	transaction_date = models.DateField()
 	notes = models.TextField(blank=True)
+	# A small photo of the receipt, kept as a data URL in the database.
+	# Render's free plan forgets uploaded files on each deploy, but keeps the database.
+	receipt = models.TextField(blank=True, default='')
 	is_auto_generated = models.BooleanField(default=False)
 	created_at = models.DateTimeField(auto_now_add=True)
 	updated_at = models.DateTimeField(auto_now=True)
@@ -315,3 +325,65 @@ class SecurityLog(models.Model):
 
     def __str__(self):
         return self.title
+
+class Debt(models.Model):
+	"""Money lent to someone (utang sa akin) or borrowed from someone (utang ko)."""
+
+	DIRECTION_CHOICES = [
+		('owed_to_me', 'Owed to me'),
+		('i_owe', 'I owe'),
+	]
+
+	user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='debts')
+	person_name = models.CharField(max_length=255)
+	direction = models.CharField(max_length=20, choices=DIRECTION_CHOICES)
+	amount = models.DecimalField(max_digits=12, decimal_places=2)
+	paid_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+	due_date = models.DateField(null=True, blank=True)
+	notes = models.TextField(blank=True)
+	created_at = models.DateTimeField(auto_now_add=True)
+	updated_at = models.DateTimeField(auto_now=True)
+
+	class Meta:
+		ordering = ['due_date', '-created_at']
+
+	@property
+	def remaining(self):
+		return max(self.amount - self.paid_amount, 0)
+
+	@property
+	def is_settled(self):
+		return self.paid_amount >= self.amount
+
+	def __str__(self):
+		return f'{self.person_name} ({self.get_direction_display()})'
+
+
+class Paluwagan(models.Model):
+	"""A rotating savings group: everyone pays each round, and one member takes the whole pot."""
+
+	FREQUENCY_CHOICES = [
+		('weekly', 'Weekly'),
+		('semi_monthly', 'Twice a month'),
+		('monthly', 'Monthly'),
+	]
+
+	user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='paluwagans')
+	name = models.CharField(max_length=255)
+	contribution_amount = models.DecimalField(max_digits=12, decimal_places=2)
+	frequency = models.CharField(max_length=20, choices=FREQUENCY_CHOICES, default='monthly')
+	start_date = models.DateField()
+	# Member names in payout order. Round 1 goes to the first name.
+	members = models.JSONField(default=list)
+	# Which round's pot is the user's own (1 = first).
+	my_position = models.PositiveSmallIntegerField(null=True, blank=True)
+	# Round numbers the user has already paid into.
+	paid_rounds = models.JSONField(default=list, blank=True)
+	created_at = models.DateTimeField(auto_now_add=True)
+	updated_at = models.DateTimeField(auto_now=True)
+
+	class Meta:
+		ordering = ['-created_at']
+
+	def __str__(self):
+		return self.name
