@@ -1,8 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CalendarClock, PiggyBank, Repeat, Target, Wallet } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { CalendarClock, HandCoins, PiggyBank, Repeat, Target, Users, Wallet } from 'lucide-react'
 
 import { useLanguage } from '../i18n/LanguageContext'
 import {
+  addDebtPayment,
+  createDebt,
+  createPaluwagan,
+  deleteDebt,
+  deletePaluwagan,
+  fetchDebts,
+  fetchPaluwagans,
+  togglePaluwaganPaid,
+  updateDebt,
+  updatePaluwagan,
   createBill,
   createBudget,
   createGoal,
@@ -27,7 +38,7 @@ import {
   updateIncomeSource,
   updateRecurringTransaction,
 } from '../lib/finance'
-import { errorText, todayIso } from '../lib/forms'
+import { cleanAmount, errorText, todayIso } from '../lib/forms'
 import { formatMoney } from '../lib/money'
 import { useCurrency } from '../lib/currency'
 
@@ -286,11 +297,158 @@ function buildSections({ t, categories, accounts, currency, language }) {
           item.is_active ? t('app.recurring.nextRun', { date: formatDate(item.next_run_date, language) }) : t('app.common.paused'),
         ].join(' · '),
     },
+    {
+      key: 'debts',
+      icon: HandCoins,
+      label: t('fx.debts.tab'),
+      hint: t('fx.debts.hint'),
+      api: { list: fetchDebts, create: createDebt, update: updateDebt, remove: deleteDebt },
+      initial: () => ({ person_name: '', direction: 'owed_to_me', amount: '', paid_amount: '0', due_date: '', notes: '' }),
+      fields: [
+        { name: 'person_name', label: t('fx.debts.person'), type: 'text', required: true },
+        {
+          name: 'direction',
+          label: t('fx.debts.direction'),
+          type: 'select',
+          required: true,
+          options: [
+            { value: 'owed_to_me', label: t('fx.debts.owed_to_me') },
+            { value: 'i_owe', label: t('fx.debts.i_owe') },
+          ],
+        },
+        { name: 'amount', label: t('fx.debts.total'), type: 'money', required: true },
+        { name: 'paid_amount', label: t('fx.debts.paid'), type: 'money' },
+        { name: 'due_date', label: t('fx.debts.due'), type: 'date' },
+        { name: 'notes', label: t('app.common.notes'), type: 'text' },
+      ],
+      toForm: (item) => ({
+        person_name: item.person_name,
+        direction: item.direction,
+        amount: item.amount,
+        paid_amount: item.paid_amount,
+        due_date: item.due_date || '',
+        notes: item.notes || '',
+      }),
+      toPayload: (form) => ({ ...form, paid_amount: form.paid_amount || '0', due_date: form.due_date || null }),
+      title: (item) => `${item.person_name} · ${t(`fx.debts.${item.direction}`)}`,
+      describe: (item) =>
+        [
+          item.is_settled ? t('fx.debts.settled') : t('fx.debts.remaining', { amount: money(item.remaining) }),
+          t('fx.debts.ofTotal', { paid: money(item.paid_amount), total: money(item.amount) }),
+          item.due_date ? t('app.bills.due', { date: formatDate(item.due_date, language) }) : '',
+          item.notes,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      progress: (item) => (Number(item.amount) ? (Number(item.paid_amount) / Number(item.amount)) * 100 : 0),
+      color: (item) => (item.direction === 'owed_to_me' ? '#16a34a' : '#e11d48'),
+      extraAction: {
+        label: t('fx.debts.addPayment'),
+        ask: t('fx.debts.askPayment'),
+        show: (item) => !item.is_settled,
+        run: (token, id, value) => addDebtPayment(token, id, cleanAmount(value)),
+        done: t('fx.debts.paymentSaved'),
+      },
+      summary: (items) => {
+        const open = items.filter((item) => !item.is_settled)
+        const total = (direction) => open.filter((item) => item.direction === direction).reduce((sum, item) => sum + Number(item.remaining), 0)
+        return [
+          { label: t('fx.debts.totalOwedToMe'), value: money(total('owed_to_me')), tone: 'text-emerald-700' },
+          { label: t('fx.debts.totalIOwe'), value: money(total('i_owe')), tone: 'text-rose-600' },
+        ]
+      },
+    },
+    {
+      key: 'paluwagan',
+      icon: Users,
+      label: t('fx.paluwagan.tab'),
+      hint: t('fx.paluwagan.hint'),
+      api: { list: fetchPaluwagans, create: createPaluwagan, update: updatePaluwagan, remove: deletePaluwagan },
+      initial: () => ({ name: '', contribution_amount: '', frequency: 'monthly', start_date: todayIso(), members: '', my_position: '' }),
+      fields: [
+        { name: 'name', label: t('fx.paluwagan.name'), type: 'text', required: true },
+        { name: 'contribution_amount', label: t('fx.paluwagan.contribution'), type: 'money', required: true },
+        {
+          name: 'frequency',
+          label: t('app.common.frequency'),
+          type: 'select',
+          required: true,
+          options: ['weekly', 'semi_monthly', 'monthly'].map((value) => ({ value, label: t(`fx.frequency.${value}`) })),
+        },
+        { name: 'start_date', label: t('fx.paluwagan.start'), type: 'date', required: true },
+        { name: 'members', label: t('fx.paluwagan.members'), type: 'textarea', required: true, placeholder: t('fx.paluwagan.membersPlaceholder') },
+        { name: 'my_position', label: t('fx.paluwagan.myTurn'), type: 'number', min: 1, max: 60 },
+      ],
+      toForm: (item) => ({
+        name: item.name,
+        contribution_amount: item.contribution_amount,
+        frequency: item.frequency,
+        start_date: item.start_date,
+        members: (item.members || []).join('\n'),
+        my_position: item.my_position ? String(item.my_position) : '',
+      }),
+      toPayload: (form) => ({
+        ...form,
+        members: form.members.split(/\n|,/).map((name) => name.trim()).filter(Boolean),
+        my_position: form.my_position ? Number(form.my_position) : null,
+      }),
+      title: (item) => item.name,
+      describe: (item) => {
+        const status = item.status
+        const parts = [t('fx.paluwagan.each', { amount: money(item.contribution_amount), frequency: t(`fx.frequency.${item.frequency}`) })]
+        parts.push(t('fx.paluwagan.pot', { amount: money(status.payout_amount) }))
+        if (status.state === 'upcoming') parts.push(t('fx.paluwagan.startsOn', { date: formatDate(item.start_date, language) }))
+        if (status.state === 'active') parts.push(t('fx.paluwagan.round', { current: status.current_round, total: status.total_rounds, name: status.current_recipient }))
+        if (status.state === 'finished') parts.push(t('fx.paluwagan.finished'))
+        if (status.my_round) parts.push(t('fx.paluwagan.yourTurn', { round: status.my_round.number, date: formatDate(status.my_round.date, language) }))
+        if (status.unpaid_due.length) parts.push(t('fx.paluwagan.unpaid', { count: status.unpaid_due.length }))
+        return parts.join(' · ')
+      },
+      progress: (item) => (item.status.total_rounds ? (item.status.paid_count / item.status.total_rounds) * 100 : 0),
+      extraAction: {
+        label: t('fx.paluwagan.markPaid'),
+        show: (item) => item.status.unpaid_due.length > 0,
+        run: (token, id) => togglePaluwaganPaid(token, id),
+        done: t('fx.paluwagan.paidSaved'),
+      },
+      details: (item) => (
+        <ol className="mt-3 grid gap-1.5 text-xs sm:grid-cols-2">
+          {item.status.rounds.map((round) => (
+            <li
+              key={round.number}
+              className={`flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 ${round.number === item.status.current_round ? 'bg-emerald-50 font-bold text-emerald-900' : 'bg-slate-50 text-slate-600'}`}
+            >
+              <span className="truncate">
+                {round.number}. {round.recipient}
+                {round.is_mine ? ` (${t('fx.paluwagan.you')})` : ''} · {formatDate(round.date, language)}
+              </span>
+              <span>{round.paid ? '✓' : ''}</span>
+            </li>
+          ))}
+        </ol>
+      ),
+    },
   ]
 }
 
 function FormField({ field, value, form, onChange }) {
   const options = typeof field.options === 'function' ? field.options(form) : field.options
+
+  if (field.type === 'textarea') {
+    return (
+      <label className="block space-y-2 sm:col-span-2">
+        <span className="text-sm font-semibold text-slate-800">{field.label}</span>
+        <textarea
+          value={value}
+          rows={4}
+          required={field.required}
+          placeholder={field.placeholder}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${inputClass} resize-y`}
+        />
+      </label>
+    )
+  }
 
   if (field.type === 'checkbox') {
     return (
@@ -398,8 +556,13 @@ function PlanSection({ section, authToken, t }) {
   async function handleExtra(item) {
     setError('')
     setSuccess('')
+    let value
+    if (section.extraAction.ask) {
+      value = window.prompt(section.extraAction.ask)
+      if (value === null || !value.trim()) return
+    }
     try {
-      await section.extraAction.run(authToken, item.id)
+      await section.extraAction.run(authToken, item.id, value)
       setSuccess(section.extraAction.done)
       await load()
     } catch (requestError) {
@@ -456,6 +619,16 @@ function PlanSection({ section, authToken, t }) {
       </form>
 
       <div className="space-y-3">
+        {section.summary && items.length ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {section.summary(items).map((entry) => (
+              <div key={entry.label} className="rounded-3xl border border-slate-200/80 bg-white/90 p-4">
+                <p className="text-xs font-black uppercase tracking-[0.2em] text-slate-500">{entry.label}</p>
+                <p className={`mt-2 text-2xl font-black ${entry.tone}`}>{entry.value}</p>
+              </div>
+            ))}
+          </div>
+        ) : null}
         {loading ? <p className="text-sm text-slate-500">{t('app.common.loading')}</p> : null}
         {!loading && items.length === 0 ? (
           <p className="rounded-4xl border border-dashed border-slate-200 bg-white/70 p-8 text-center text-sm text-slate-500">
@@ -476,7 +649,7 @@ function PlanSection({ section, authToken, t }) {
                   <p className="mt-1 text-sm text-slate-500">{section.describe(item)}</p>
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
-                  {section.extraAction ? (
+                  {section.extraAction && (!section.extraAction.show || section.extraAction.show(item)) ? (
                     <button
                       type="button"
                       onClick={() => handleExtra(item)}
@@ -504,6 +677,7 @@ function PlanSection({ section, authToken, t }) {
                   </button>
                 </div>
               </div>
+              {section.details ? section.details(item) : null}
               {progress !== null ? (
                 <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100">
                   <div
@@ -523,7 +697,8 @@ function PlanSection({ section, authToken, t }) {
 export function PlanningPage({ authToken }) {
   const { t, language } = useLanguage()
   const currency = useCurrency()
-  const [activeKey, setActiveKey] = useState('budgets')
+  const [searchParams] = useSearchParams()
+  const [activeKey, setActiveKey] = useState(() => searchParams.get('tab') || 'budgets')
   const [categories, setCategories] = useState([])
   const [accounts, setAccounts] = useState([])
   const [error, setError] = useState('')

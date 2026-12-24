@@ -1,6 +1,6 @@
 // Text for the Privacy Policy and Terms pages. A section has paragraphs (text) and may have a list (items).
 // Keep the privacy policy true: update it whenever Sinop starts to collect, share or keep something new.
-export const LEGAL_UPDATED = '2026-12-20'
+export const LEGAL_UPDATED = '2026-12-24'
 
 export const legalPages = {
   privacy: {
@@ -13,7 +13,9 @@ export const legalPages = {
           items: [
             'Account: pangalan, email, password, at target na buwanang budget kung maglalagay ka. Naka-hash ang password, kaya hindi namin ito nababasa.',
             'Records ng pera na ikaw mismo ang naglalagay: mga account at balanse, transaksyon, tala, kategorya, budget, ipon, bayarin, at pinagkukunan ng kita.',
-            'Mga setting, gaya ng currency.',
+            'Mga litrato ng resibo na idinadagdag mo sa transaksyon.',
+            'Mga utang at paluwagan, kasama ang mga pangalan ng ibang tao na inilalagay mo. Ilagay lang ang pangalang kailangan mo, at huwag ang kanilang contact o iba pang personal na detalye.',
+            'Mga setting, gaya ng currency, dalas ng sahod, at dark mode.',
             'Mga mensaheng ipinapadala mo sa Contact page, kasama ang email na inilagay mo.',
             'Security logs: email, IP address, at oras ng pag-login, kasama ang mga hindi nagtagumpay.',
           ],
@@ -37,11 +39,11 @@ export const legalPages = {
         },
         {
           heading: 'Naka-save sa browser mo',
-          text: ['Nagse-save ang Sinop sa browser mo ng login token, pangunahing detalye ng account, at napiling wika. Kailangan ito para manatili kang naka-login. Walang tracking o advertising cookies. Inaalis ng pag-log out ang login token at detalye ng account.'],
+          text: ['Nagse-save ang Sinop sa browser mo ng login token, pangunahing detalye ng account, napiling wika at itsura, at mga transaksyong idinagdag habang offline hanggang maipadala ang mga ito. Nagse-save din ito ng kopya ng app para bumukas kahit walang internet, pero hindi kasama ang mga record ng pera mo. Kailangan ito para manatili kang naka-login. Walang tracking o advertising cookies. Inaalis ng pag-log out ang login token at detalye ng account.'],
         },
         {
           heading: 'Gaano katagal itinatago',
-          text: ['Itinatago namin ang impormasyon mo habang may account ka. Puwede mong burahin ang mga record mo sa app anumang oras. Para ipabura ang buong account, magpadala ng mensahe sa Contact page gamit ang email ng account mo. Maaaring manatili ang ilang security logs kung kailangan para sa seguridad o hinihingi ng batas.'],
+          text: ['Itinatago namin ang impormasyon mo habang may account ka. Puwede mong burahin ang mga record mo sa app anumang oras, at i-download ang mga transaksyon mo bilang CSV file sa Settings. Para burahin ang buong account at lahat ng record, gamitin ang “Burahin ang account ko” sa Settings. Kapag nabura, hindi na ito maibabalik. Maaaring manatili ang ilang security logs kung kailangan para sa seguridad o hinihingi ng batas.'],
         },
         {
           heading: 'Mga karapatan mo',
@@ -66,7 +68,9 @@ export const legalPages = {
           items: [
             'Account: your name, email, password, and a monthly budget goal if you give one. Passwords are hashed, so we cannot read them.',
             'Money records you enter yourself: accounts and balances, transactions, notes, categories, budgets, savings goals, bills, and income sources.',
-            'Settings, such as your currency.',
+            'Receipt photos you add to transactions.',
+            'Debts and paluwagan groups, including the names of other people you enter. Enter only the name you need, not their contact or other personal details.',
+            'Settings, such as your currency, pay schedule, and dark mode.',
             'Messages you send through the Contact page, with the email you enter there.',
             'Security logs: the email, IP address, and time of logins, including failed ones.',
           ],
@@ -90,11 +94,11 @@ export const legalPages = {
         },
         {
           heading: 'Saved in your browser',
-          text: ['Sinop saves a login token, basic account details, and your chosen language in your browser. This keeps you logged in. There are no tracking or advertising cookies. Logging out removes the login token and account details.'],
+          text: ['Sinop saves a login token, basic account details, your chosen language and look, and transactions added while offline until they are sent. It also saves a copy of the app so it opens without internet, but not your money records. This keeps you logged in. There are no tracking or advertising cookies. Logging out removes the login token and account details.'],
         },
         {
           heading: 'How long we keep it',
-          text: ['We keep your information while you have an account. You can delete your records in the app at any time. To have your whole account deleted, send a message through the Contact page using your account email. Some security logs may stay if needed for security or required by law.'],
+          text: ['We keep your information while you have an account. You can delete your records in the app at any time, and download your transactions as a CSV file in Settings. To delete your whole account and all records, use “Delete my account” in Settings. Once deleted, it cannot be brought back. Some security logs may stay if needed for security or required by law.'],
         },
         {
           heading: 'Your rights',

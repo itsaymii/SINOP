@@ -1,4 +1,5 @@
 import { appPageTranslations } from './appPages'
+import { featureTranslations } from './features'
 
 // Site-wide text. Tagalog ('tl') is the default; English ('en') is the fallback for any missing key.
 const tl = {
@@ -494,6 +495,6 @@ const en = {
 }
 
 export const translations = {
-  tl: { ...tl, ...appPageTranslations.tl },
-  en: { ...en, ...appPageTranslations.en },
+  tl: { ...tl, ...appPageTranslations.tl, ...featureTranslations.tl },
+  en: { ...en, ...appPageTranslations.en, ...featureTranslations.en },
 }

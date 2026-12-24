@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
 
 import {
-  createTransaction,
   deleteTransaction,
   fetchAccounts,
   fetchCategories,
   fetchTransactions,
   updateTransaction,
+  downloadTransactionsCsv,
+  fetchReceipt,
 } from '../lib/finance'
 import { useLanguage } from '../i18n/LanguageContext'
 import { useCurrency } from '../lib/currency'
 import { cleanAmount, errorText, todayIso } from '../lib/forms'
 import { formatMoney } from '../lib/money'
+import { saveTransaction, TRANSACTIONS_CHANGED_EVENT } from '../lib/offlineQueue'
+import { compressReceipt } from '../lib/receipt'
 
 const createEmptyForm = () => ({
   amount: '',
@@ -43,7 +46,7 @@ function translateTransactionType(t, transactionType) {
   return label === key ? transactionType : label
 }
 
-export function TransactionsPage({ authToken }) {
+export function TransactionsPage({ authToken, currentUser }) {
   const { t } = useLanguage()
   const currency = useCurrency()
   const formatCurrency = (value) => formatMoney(value, currency, { maximumFractionDigits: 0 })
@@ -54,6 +57,15 @@ export function TransactionsPage({ authToken }) {
   const [typeFilter, setTypeFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [sortOrder, setSortOrder] = useState('-transaction_date')
+  const [accountFilter, setAccountFilter] = useState('all')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+  // null keeps the saved receipt as it is, '' removes it, and a data URL is a new photo.
+  const [receipt, setReceipt] = useState(null)
+  const [editingHasReceipt, setEditingHasReceipt] = useState(false)
+  const [receiptBusy, setReceiptBusy] = useState(false)
+  const [viewedReceipt, setViewedReceipt] = useState('')
+  const [notice, setNotice] = useState('')
   const [form, setForm] = useState(createEmptyForm)
   const [editingId, setEditingId] = useState(null)
   const [error, setError] = useState('')
@@ -61,18 +73,59 @@ export function TransactionsPage({ authToken }) {
   const hasAccounts = accounts.length > 0
   const availableTransferAccounts = accounts.filter((account) => String(account.id) !== String(form.account))
 
+  function filterQuery() {
+    return {
+      search,
+      type: typeFilter === 'all' ? '' : typeFilter,
+      category: categoryFilter === 'all' ? '' : categoryFilter,
+      account: accountFilter === 'all' ? '' : accountFilter,
+      start_date: startDate,
+      end_date: endDate,
+      sort: sortOrder,
+    }
+  }
+
+  async function handleExport() {
+    setError('')
+    try {
+      await downloadTransactionsCsv(authToken, filterQuery())
+    } catch (requestError) {
+      setError(errorText(requestError, t))
+    }
+  }
+
+  async function handleReceiptFile(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setReceiptBusy(true)
+    setError('')
+    try {
+      setReceipt(await compressReceipt(file))
+    } catch (problem) {
+      setError(t(problem.message === 'too_large' ? 'app.error.receipt_too_large' : 'app.error.receipt_invalid'))
+    } finally {
+      setReceiptBusy(false)
+    }
+  }
+
+  async function showReceipt(id) {
+    setError('')
+    try {
+      const data = await fetchReceipt(authToken, id)
+      setViewedReceipt(data.receipt)
+    } catch (requestError) {
+      setError(errorText(requestError, t))
+    }
+  }
+
   async function loadData() {
     setLoading(true)
     setError('')
 
     try {
       const [transactionData, categoryData, accountData] = await Promise.all([
-        fetchTransactions(authToken, {
-          search,
-          type: typeFilter === 'all' ? '' : typeFilter,
-          category: categoryFilter === 'all' ? '' : categoryFilter,
-          sort: sortOrder,
-        }),
+        fetchTransactions(authToken, filterQuery()),
         fetchCategories(authToken),
         fetchAccounts(authToken),
       ])
@@ -98,7 +151,13 @@ export function TransactionsPage({ authToken }) {
 
   useEffect(() => {
     loadData()
-  }, [authToken, search, typeFilter, categoryFilter, sortOrder])
+  }, [authToken, search, typeFilter, categoryFilter, sortOrder, accountFilter, startDate, endDate])
+
+  useEffect(() => {
+    // Quick Add and offline sync add entries from outside this page.
+    window.addEventListener(TRANSACTIONS_CHANGED_EVENT, loadData)
+    return () => window.removeEventListener(TRANSACTIONS_CHANGED_EVENT, loadData)
+  })
 
   const filteredCategories = useMemo(() => {
     if (form.transaction_type === 'transfer') {
@@ -149,13 +208,22 @@ export function TransactionsPage({ authToken }) {
       account: form.account,
       transfer_account: form.transaction_type === 'transfer' ? form.transfer_account || null : null,
     }
+    if (receipt !== null) {
+      payload.receipt = receipt
+    }
+    setNotice('')
 
     try {
       if (editingId) {
         await updateTransaction(authToken, editingId, payload)
       } else {
-        await createTransaction(authToken, payload)
+        const result = await saveTransaction(authToken, payload, currentUser?.id)
+        if (result?.queued) {
+          setNotice(receipt ? t('fx.quick.queuedNoReceipt') : t('fx.quick.queued'))
+        }
       }
+      setReceipt(null)
+      setEditingHasReceipt(false)
 
       setForm((current) => ({
         ...createEmptyForm(),
@@ -172,6 +240,8 @@ export function TransactionsPage({ authToken }) {
 
   function handleEdit(transaction) {
     setEditingId(transaction.id)
+    setReceipt(null)
+    setEditingHasReceipt(Boolean(transaction.has_receipt))
     setForm({
       amount: transaction.amount,
       category: transaction.category ? String(transaction.category) : '',
@@ -200,6 +270,16 @@ export function TransactionsPage({ authToken }) {
 
   return (
     <section className="space-y-10">
+      {viewedReceipt ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4" onClick={() => setViewedReceipt('')} role="dialog" aria-modal="true" aria-label={t('fx.receipt.label')}>
+          <div className="relative max-h-full max-w-2xl" onClick={(event) => event.stopPropagation()}>
+            <img src={viewedReceipt} alt={t('fx.receipt.label')} className="max-h-[85vh] rounded-2xl bg-white object-contain" />
+            <button type="button" onClick={() => setViewedReceipt('')} className="absolute right-3 top-3 rounded-full bg-white px-4 py-2 text-sm font-bold text-slate-800 shadow">
+              {t('fx.common.close')}
+            </button>
+          </div>
+        </div>
+      ) : null}
       <div className="rounded-[2.25rem] border border-cyan-100/80 bg-[radial-gradient(circle_at_top_left,rgba(34,211,238,0.16),transparent_28%),linear-gradient(135deg,rgba(255,255,255,0.98)_0%,rgba(240,249,255,0.9)_52%,rgba(248,250,252,0.96)_100%)] p-6 shadow-[0_22px_60px_rgba(14,116,144,0.08)] sm:p-8">
         <div>
           <div>
@@ -343,9 +423,28 @@ export function TransactionsPage({ authToken }) {
                 className={`${inputClass} min-h-28 resize-y`}
               />
             </label>
+
+            <div className="space-y-2">
+              <span className="text-sm font-semibold text-slate-800">{t('fx.receipt.label')}</span>
+              <div className="flex flex-wrap items-center gap-3">
+                {receipt ? <img src={receipt} alt={t('fx.receipt.preview')} className="h-16 w-16 rounded-xl border border-slate-200 object-cover" /> : null}
+                <label className={`inline-flex cursor-pointer items-center rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 ${!hasAccounts ? 'pointer-events-none opacity-50' : ''}`}>
+                  {receiptBusy ? t('fx.receipt.working') : receipt || (editingHasReceipt && receipt === null) ? t('fx.receipt.replace') : t('fx.receipt.add')}
+                  <input type="file" accept="image/*" capture="environment" onChange={handleReceiptFile} className="sr-only" disabled={!hasAccounts} />
+                </label>
+                {editingHasReceipt && receipt === null ? <span className="text-sm text-slate-500">{t('fx.receipt.saved')}</span> : null}
+                {receipt || (editingHasReceipt && receipt === null) ? (
+                  <button type="button" onClick={() => setReceipt('')} className="text-sm font-bold text-rose-600 hover:text-rose-800">
+                    {t('fx.receipt.remove')}
+                  </button>
+                ) : null}
+                {receipt === '' && editingHasReceipt ? <span className="text-sm text-rose-600">{t('fx.receipt.willRemove')}</span> : null}
+              </div>
+            </div>
           </div>
 
           {error ? <p className="mt-4 text-sm text-rose-600">{error}</p> : null}
+          {notice ? <p role="status" className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">{notice}</p> : null}
 
           <div className="mt-6 flex flex-wrap gap-3">
             <button type="submit" disabled={!hasAccounts} className="inline-flex rounded-full bg-[linear-gradient(135deg,#22d3ee_0%,#67e8f9_100%)] px-6 py-3 text-sm font-bold tracking-[0.01em] text-slate-950 shadow-[0_16px_35px_rgba(34,211,238,0.18)] transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50">
@@ -356,6 +455,8 @@ export function TransactionsPage({ authToken }) {
                 type="button"
                 onClick={() => {
                   setEditingId(null)
+                  setReceipt(null)
+                  setEditingHasReceipt(false)
                   setForm((current) => ({ ...createEmptyForm(), account: current.account, category: current.category, transfer_account: '' }))
                 }}
                 className="inline-flex rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-bold tracking-[0.01em] text-slate-700 transition hover:bg-slate-50"
@@ -424,8 +525,51 @@ export function TransactionsPage({ authToken }) {
             </label>
           </div>
 
-          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-slate-500">{t('app.transactions.filterHint')}</p>
+          <div className="mt-4 grid gap-4 md:grid-cols-3">
+            <label className="block space-y-2">
+              <span className="text-xs font-black uppercase tracking-[0.22em] text-slate-400">{t('app.common.account')}</span>
+              <div className="relative">
+                <select value={accountFilter} onChange={(event) => setAccountFilter(event.target.value)} className={selectClass}>
+                  <option value="all">{t('fx.filters.allAccounts')}</option>
+                  {accounts.map((account) => (
+                    <option key={account.id} value={account.id}>{account.name}</option>
+                  ))}
+                </select>
+                <SelectChevron />
+              </div>
+            </label>
+            <label className="block space-y-2">
+              <span className="text-xs font-black uppercase tracking-[0.22em] text-slate-400">{t('fx.filters.from')}</span>
+              <input type="date" value={startDate} max={endDate || undefined} onChange={(event) => setStartDate(event.target.value)} className={inputClass} />
+            </label>
+            <label className="block space-y-2">
+              <span className="text-xs font-black uppercase tracking-[0.22em] text-slate-400">{t('fx.filters.to')}</span>
+              <input type="date" value={endDate} min={startDate || undefined} onChange={(event) => setEndDate(event.target.value)} className={inputClass} />
+            </label>
+          </div>
+
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" onClick={handleExport} className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
+                {t('fx.data.exportFiltered')}
+              </button>
+              {search || typeFilter !== 'all' || categoryFilter !== 'all' || accountFilter !== 'all' || startDate || endDate ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('')
+                    setTypeFilter('all')
+                    setCategoryFilter('all')
+                    setAccountFilter('all')
+                    setStartDate('')
+                    setEndDate('')
+                  }}
+                  className="text-sm font-bold text-cyan-700 hover:text-cyan-900"
+                >
+                  {t('fx.filters.clear')}
+                </button>
+              ) : null}
+            </div>
             <label className="block w-full max-w-xs space-y-2">
               <span className="text-xs font-black uppercase tracking-[0.22em] text-slate-400">{t('app.transactions.sort')}</span>
               <div className="relative">
@@ -472,6 +616,11 @@ export function TransactionsPage({ authToken }) {
                       <p className={`rounded-full px-3 py-2 text-lg font-black ${transaction.transaction_type === 'income' ? 'bg-emerald-50 text-emerald-600' : transaction.transaction_type === 'transfer' ? 'bg-cyan-50 text-cyan-700' : 'bg-slate-100 text-slate-900'}`}>
                         {transaction.transaction_type === 'expense' ? '-' : transaction.transaction_type === 'income' ? '+' : ''}{formatCurrency(transaction.amount)}
                       </p>
+                      {transaction.has_receipt ? (
+                        <button type="button" onClick={() => showReceipt(transaction.id)} className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
+                          {t('fx.receipt.view')}
+                        </button>
+                      ) : null}
                       <button type="button" onClick={() => handleEdit(transaction)} className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
                         {t('app.common.edit')}
                       </button>

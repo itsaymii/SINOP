@@ -269,3 +269,76 @@ export function changeOwnAdminPassword(token, currentPassword, newPassword) {
     body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
   })
 }
+
+// ---- Features added for onboarding, utang, paluwagan, receipts and export
+
+export function completeOnboarding(token, payload) {
+  return request(token, '/onboarding/', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export function deleteOwnAccount(token, password) {
+  return request(token, '/auth/delete-account/', { method: 'POST', body: JSON.stringify({ password }) })
+}
+
+export function fetchReceipt(token, id) {
+  return request(token, `/transactions/${id}/receipt/`)
+}
+
+// Downloads the filtered transactions as a CSV file.
+export async function downloadTransactionsCsv(token, query) {
+  const response = await fetch(withQuery(`${API_BASE}/transactions/export/`, query), {
+    headers: { Authorization: `Token ${token}` },
+  })
+  if (!response.ok) {
+    await parseResponse(response)
+  }
+  const blob = await response.blob()
+  const match = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') || '')
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = match ? match[1] : 'sinop-transactions.csv'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+
+export function fetchDebts(token) {
+  return request(token, '/debts/')
+}
+
+export function createDebt(token, payload) {
+  return request(token, '/debts/', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export function updateDebt(token, id, payload) {
+  return request(token, `/debts/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
+}
+
+export function deleteDebt(token, id) {
+  return request(token, `/debts/${id}/`, { method: 'DELETE' })
+}
+
+export function addDebtPayment(token, id, amount) {
+  return request(token, `/debts/${id}/add_payment/`, { method: 'POST', body: JSON.stringify({ amount }) })
+}
+
+export function fetchPaluwagans(token) {
+  return request(token, '/paluwagan/')
+}
+
+export function createPaluwagan(token, payload) {
+  return request(token, '/paluwagan/', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export function updatePaluwagan(token, id, payload) {
+  return request(token, `/paluwagan/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
+}
+
+export function deletePaluwagan(token, id) {
+  return request(token, `/paluwagan/${id}/`, { method: 'DELETE' })
+}
+
+export function togglePaluwaganPaid(token, id) {
+  return request(token, `/paluwagan/${id}/toggle_paid/`, { method: 'POST', body: '{}' })
+}

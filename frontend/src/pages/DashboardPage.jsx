@@ -3,7 +3,11 @@ import { useEffect, useState } from 'react'
 
 import { ACCOUNT_TYPE_OPTIONS, formatAccountTypeLabel, getSignedAccountBalance, isLiabilityAccountType } from '../lib/accountTypes'
 import { createAccount, fetchDashboardSummary } from '../lib/finance'
+import { AccountBadge, InstitutionPicker } from '../components/InstitutionPicker'
+import { BudgetWarnings, PayPeriodCard, StreakCard, WeeklySummaryCard } from '../components/HabitCards'
+import { OnboardingModal } from '../components/OnboardingModal'
 import { useLanguage } from '../i18n/LanguageContext'
+import { TRANSACTIONS_CHANGED_EVENT } from '../lib/offlineQueue'
 import { useCurrency } from '../lib/currency'
 import { cleanAmount } from '../lib/forms'
 import { formatMoney } from '../lib/money'
@@ -13,6 +17,7 @@ const initialAccountForm = {
   account_type: 'wallet',
   balance: '',
   currency: 'PHP',
+  institution: '',
 }
 
 
@@ -22,7 +27,7 @@ function translateAccountType(t, accountType) {
   return label === key ? formatAccountTypeLabel(accountType) : label
 }
 
-export function DashboardPage({ authToken }) {
+export function DashboardPage({ authToken, currentUser, onUserChange }) {
   const { t } = useLanguage()
   const currency = useCurrency()
   const formatCurrency = (value) => formatMoney(value, currency, { maximumFractionDigits: 0 })
@@ -57,9 +62,15 @@ export function DashboardPage({ authToken }) {
     }
 
     loadDashboard()
+    // Quick Add and offline sync tell open pages to show the new entries.
+    function reload() {
+      fetchDashboardSummary(authToken).then((response) => active && setDashboard(response)).catch(() => {})
+    }
+    window.addEventListener(TRANSACTIONS_CHANGED_EVENT, reload)
 
     return () => {
       active = false
+      window.removeEventListener(TRANSACTIONS_CHANGED_EVENT, reload)
     }
   }, [authToken])
 
@@ -101,9 +112,17 @@ export function DashboardPage({ authToken }) {
   const liabilityAccounts = accounts.filter((account) => isLiabilityAccountType(account.account_type))
   const assetAccounts = accounts.length - liabilityAccounts.length
   const selectedAccountIsLiability = isLiabilityAccountType(accountForm.account_type)
+  const showOnboarding = currentUser?.settings?.onboarding_completed === false && accounts.length === 0
+
+  async function handleOnboardingDone(user) {
+    onUserChange?.(user)
+    const response = await fetchDashboardSummary(authToken)
+    setDashboard(response)
+  }
 
   return (
     <section className="p-1 sm:p-2">
+      {showOnboarding ? <OnboardingModal authToken={authToken} onDone={handleOnboardingDone} /> : null}
       <div className="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
         <div>
           <p className="text-xs font-black uppercase tracking-[0.28em] text-cyan-700">{t('app.dashboard.currentBalance')}</p>
@@ -151,6 +170,14 @@ export function DashboardPage({ authToken }) {
         </article>
       </div>
 
+      <div className="mt-4 grid gap-4 md:grid-cols-3">
+        <PayPeriodCard period={dashboard?.pay_period} money={formatCurrency} />
+        <WeeklySummaryCard weekly={dashboard?.weekly} money={formatCurrency} />
+        <StreakCard streak={dashboard?.streak} milestones={dashboard?.milestones} />
+      </div>
+
+      <BudgetWarnings budgets={dashboard?.budgets} money={formatCurrency} />
+
       {accountSuccess ? <p className="mt-6 rounded-3xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm text-emerald-700">{accountSuccess}</p> : null}
 
       {showAccountForm ? (
@@ -161,6 +188,14 @@ export function DashboardPage({ authToken }) {
               <h2 className="mt-3 text-2xl font-black tracking-tight text-slate-950">{t('app.dashboard.formTitle')}</h2>
             </div>
             <p className="max-w-xl text-sm leading-7 text-slate-500">{t('app.dashboard.formHint')}</p>
+          </div>
+
+          <div className="mt-6">
+            <InstitutionPicker
+              label={t('fx.presets.label')}
+              value={accountForm.institution}
+              onPick={(item) => setAccountForm((current) => ({ ...current, institution: item.key, name: item.name, account_type: item.type }))}
+            />
           </div>
 
           <div className="mt-6 grid gap-5 lg:grid-cols-2">
@@ -236,9 +271,12 @@ export function DashboardPage({ authToken }) {
                 className="group rounded-[1.8rem] border border-slate-200/80 bg-[linear-gradient(180deg,rgba(255,255,255,0.98)_0%,rgba(248,250,252,0.92)_100%)] p-5 shadow-[0_18px_38px_rgba(15,23,42,0.06)] transition duration-300 hover:-translate-y-1 hover:border-cyan-200 hover:shadow-[0_24px_55px_rgba(34,211,238,0.14)]"
               >
                 <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.22em] text-slate-500">{translateAccountType(t, account.account_type)}</p>
-                    <h3 className="mt-2 text-xl font-black tracking-tight text-slate-950">{account.name}</h3>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <AccountBadge account={account} />
+                    <div className="min-w-0">
+                      <p className="text-xs uppercase tracking-[0.22em] text-slate-500">{translateAccountType(t, account.account_type)}</p>
+                      <h3 className="mt-1 truncate text-xl font-black tracking-tight text-slate-950">{account.name}</h3>
+                    </div>
                   </div>
                   <span className={`rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-[0.22em] ${isLiabilityAccountType(account.account_type) ? 'bg-rose-100 text-rose-700' : 'bg-cyan-100 text-cyan-800'}`}>
                     {isLiabilityAccountType(account.account_type) ? t('app.common.liability') : t('app.common.asset')}

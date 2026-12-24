@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-
 
 import { Shell } from './components/Shell'
 import { CurrencyProvider } from './lib/currency'
+import { applyTheme } from './lib/theme'
 import { useLanguage } from './i18n/LanguageContext'
 import { fetchCurrentUser, loginAccount, logoutAccount, registerAccount, updateProfile } from './lib/auth'
 import { AboutPage } from './pages/AboutPage'
@@ -101,8 +102,13 @@ function App() {
 
         setCurrentUser(response.user)
         window.localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(response.user))
-      } catch {
+      } catch (sessionError) {
         if (!isActive) {
+          return
+        }
+
+        // No internet or the server is waking up: keep the saved login, so the app still works offline.
+        if (!sessionError?.status || sessionError.status >= 500) {
           return
         }
 
@@ -229,6 +235,21 @@ function App() {
     }
   }
 
+  // Replaces the signed-in user's details, for example after first-run setup or a settings change.
+  function handleUserChange(user) {
+    setCurrentUser(user)
+    window.localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(user))
+  }
+
+  function handleAccountDeleted() {
+    // Leave the signed-in page first, so it does not send the user to the login form.
+    navigate('/', { replace: true })
+    window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY)
+    window.localStorage.removeItem(AUTH_USER_STORAGE_KEY)
+    setAuthToken('')
+    setCurrentUser(null)
+  }
+
   async function handleProfileUpdate(profileUpdates) {
     if (!authToken) {
       throw new Error(t('auth.profileLoginRequired'))
@@ -241,6 +262,14 @@ function App() {
   }
 
   const isAdminRoute = location.pathname.startsWith('/admin')
+  const savedDarkMode = currentUser?.settings?.dark_mode
+
+  // Follow the look saved on the server once the user is known.
+  useEffect(() => {
+    if (typeof savedDarkMode === 'boolean') {
+      applyTheme(savedDarkMode && !isAdminRoute)
+    }
+  }, [savedDarkMode, isAdminRoute])
 
   if (isAdminRoute) {
     return (
@@ -281,7 +310,7 @@ function App() {
             path="/dashboard"
             element={
               <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
-                <DashboardPage authToken={authToken} currentUser={currentUser} onUpdateProfile={handleProfileUpdate} />
+                <DashboardPage authToken={authToken} currentUser={currentUser} onUserChange={handleUserChange} />
               </ProtectedRoute>
             }
           />
@@ -289,7 +318,7 @@ function App() {
             path="/transactions"
             element={
               <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
-                <TransactionsPage authToken={authToken} />
+                <TransactionsPage authToken={authToken} currentUser={currentUser} />
               </ProtectedRoute>
             }
           />
@@ -313,7 +342,7 @@ function App() {
             path="/settings"
             element={
               <ProtectedRoute authReady={authReady} isAuthenticated={isAuthenticated}>
-                <SettingsPage authToken={authToken} currentUser={currentUser} onUpdateProfile={handleProfileUpdate} />
+                <SettingsPage authToken={authToken} currentUser={currentUser} onUpdateProfile={handleProfileUpdate} onUserChange={handleUserChange} onAccountDeleted={handleAccountDeleted} />
               </ProtectedRoute>
             }
           />

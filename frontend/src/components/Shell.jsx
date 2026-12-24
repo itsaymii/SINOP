@@ -6,6 +6,7 @@ import logo from '../assets/logo.webp'
 import { AuthModal } from './AuthModal'
 import { NotificationBell } from './NotificationBell'
 import { authenticatedNavItems, navItems } from '../data/siteContent'
+import { QuickAdd } from './QuickAdd'
 import { LANGUAGES, useLanguage } from '../i18n/LanguageContext'
 
 const shellBackground = {
@@ -275,6 +276,8 @@ export function Shell({ children, authToken, isAuthenticated, currentUser, onLog
             initialEmail={authModalInitialEmail}
           />
         ) : null}
+
+        {isAuthenticated && currentUser ? <QuickAdd authToken={authToken} userId={currentUser.id} /> : null}
 
         <footer className="mt-auto pt-10">
           <div className="relative overflow-hidden rounded-[2rem] border border-emerald-500/15 bg-white/80 px-6 py-10 shadow-[0_20px_70px_rgba(15,23,42,0.08)] backdrop-blur-xl sm:px-10">

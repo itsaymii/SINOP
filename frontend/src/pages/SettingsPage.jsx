@@ -5,6 +5,8 @@ import {
   createCategory,
   deleteAccount,
   deleteCategory,
+  deleteOwnAccount,
+  downloadTransactionsCsv,
   fetchAccounts,
   fetchCategories,
   fetchSettings,
@@ -17,6 +19,9 @@ import { useLanguage } from '../i18n/LanguageContext'
 import { announceCurrency, useCurrency } from '../lib/currency'
 import { cleanAmount, errorText } from '../lib/forms'
 import { formatMoney } from '../lib/money'
+import { clearQueue } from '../lib/offlineQueue'
+import { applyTheme } from '../lib/theme'
+import { AccountBadge, InstitutionPicker } from '../components/InstitutionPicker'
 
 const initialCategoryForm = {
   name: '',
@@ -39,7 +44,7 @@ function translateAccountType(t, accountType) {
   return label === key ? formatAccountTypeLabel(accountType) : label
 }
 
-export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
+export function SettingsPage({ authToken, currentUser, onUpdateProfile, onUserChange, onAccountDeleted }) {
   const { t } = useLanguage()
   const currency = useCurrency()
   const [settings, setSettings] = useState(null)
@@ -53,6 +58,9 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
   const [editingAccountId, setEditingAccountId] = useState(null)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [deletePassword, setDeletePassword] = useState('')
+  const [dataMessage, setDataMessage] = useState(null)
+  const [busy, setBusy] = useState(false)
 
   async function loadData() {
     try {
@@ -102,12 +110,40 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
       const response = await updateSettings(authToken, {
         currency: settings?.currency,
         locale: settings?.locale,
+        pay_schedule: settings?.pay_schedule,
+        dark_mode: Boolean(settings?.dark_mode),
       })
       setSettings(response.settings)
       announceCurrency(response.settings?.currency)
+      if (currentUser) onUserChange?.({ ...currentUser, settings: response.settings })
       setSuccess(t('app.settings.appSettingsUpdated'))
     } catch (requestError) {
       setError(errorText(requestError, t))
+    }
+  }
+
+  async function handleExport() {
+    setDataMessage(null)
+    try {
+      await downloadTransactionsCsv(authToken, {})
+      setDataMessage({ type: 'success', text: t('fx.data.exported') })
+    } catch (requestError) {
+      setDataMessage({ type: 'error', text: errorText(requestError, t) })
+    }
+  }
+
+  async function handleDeleteAccount(event) {
+    event.preventDefault()
+    setDataMessage(null)
+    if (!window.confirm(t('fx.data.confirmDelete'))) return
+    setBusy(true)
+    try {
+      await deleteOwnAccount(authToken, deletePassword)
+      clearQueue(currentUser?.id)
+      onAccountDeleted?.()
+    } catch (requestError) {
+      setDataMessage({ type: 'error', text: errorText(requestError, t) })
+      setBusy(false)
     }
   }
 
@@ -297,6 +333,34 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
                 className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none focus:border-cyan-300"
               />
             </label>
+            <label className="block space-y-2 sm:col-span-2">
+              <span className="text-sm font-semibold text-slate-800">{t('fx.onboarding.schedule')}</span>
+              <select
+                value={settings?.pay_schedule || 'monthly'}
+                onChange={(event) => setSettings((current) => ({ ...current, pay_schedule: event.target.value }))}
+                className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none focus:border-cyan-300"
+              >
+                <option value="semi_monthly">{t('fx.schedule.semi_monthly')}</option>
+                <option value="monthly">{t('fx.schedule.monthly')}</option>
+              </select>
+            </label>
+            <label className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 sm:col-span-2">
+              <span>
+                <span className="block text-sm font-semibold text-slate-800">{t('fx.theme.dark')}</span>
+                <span className="block text-xs text-slate-500">{t('fx.theme.hint')}</span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={Boolean(settings?.dark_mode)}
+                onChange={(event) => {
+                  const dark = event.target.checked
+                  setSettings((current) => ({ ...current, dark_mode: dark }))
+                  applyTheme(dark)
+                }}
+                className="h-5 w-5"
+              />
+            </label>
           </div>
           <button type="submit" className="mt-6 inline-flex rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
             {t('app.settings.savePreferences')}
@@ -372,6 +436,11 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
         <form onSubmit={handleAccountCreate} className="rounded-4xl border border-slate-200/80 bg-white/88 p-6 shadow-[0_15px_45px_rgba(15,23,42,0.05)] sm:p-8">
           <p className="text-xs uppercase tracking-[0.24em] text-slate-500">{t('app.settings.multipleAccounts')}</p>
           <div className="mt-6 grid gap-5">
+            <InstitutionPicker
+              label={t('fx.presets.label')}
+              value={accountForm.institution}
+              onPick={(item) => setAccountForm((current) => ({ ...current, institution: item.key, name: item.name, account_type: item.type }))}
+            />
             <label className="block space-y-2">
               <span className="text-sm font-semibold text-slate-800">{t('app.common.accountName')}</span>
               <input type="text" value={accountForm.name} onChange={(event) => setAccountForm((current) => ({ ...current, name: event.target.value }))} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none focus:border-cyan-300" />
@@ -412,9 +481,12 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
               accounts.map((account) => (
                 <article key={account.id} className={`rounded-3xl border border-slate-200/70 bg-slate-50/70 p-4 ${account.is_active ? '' : 'opacity-60'}`}>
                   <div className="flex items-center justify-between gap-4">
-                    <div>
-                      <p className="text-sm font-bold text-slate-900">{account.name}</p>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <AccountBadge account={account} size="sm" />
+                      <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-slate-900">{account.name}</p>
                       <p className="mt-1 text-xs uppercase tracking-[0.2em] text-slate-400">{translateAccountType(t, account.account_type)}</p>
+                      </div>
                     </div>
                     <div className="text-right">
                       <p className={`text-sm font-bold ${isLiabilityAccountType(account.account_type) ? 'text-rose-600' : 'text-slate-700'}`}>{formatMoney(getSignedAccountBalance(account), currency)}</p>
@@ -443,6 +515,42 @@ export function SettingsPage({ authToken, currentUser, onUpdateProfile }) {
           </div>
         </form>
       </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <div className="rounded-4xl border border-slate-200/80 bg-white/88 p-6 shadow-[0_15px_45px_rgba(15,23,42,0.05)] sm:p-8">
+          <p className="text-xs uppercase tracking-[0.24em] text-slate-500">{t('fx.data.title')}</p>
+          <h2 className="mt-3 text-xl font-black text-slate-950">{t('fx.data.exportTitle')}</h2>
+          <p className="mt-2 text-sm leading-7 text-slate-600">{t('fx.data.exportHint')}</p>
+          <button type="button" onClick={handleExport} className="mt-5 inline-flex rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
+            {t('fx.data.exportButton')}
+          </button>
+        </div>
+
+        <form onSubmit={handleDeleteAccount} className="rounded-4xl border border-rose-200/80 bg-rose-50/40 p-6 sm:p-8">
+          <p className="text-xs uppercase tracking-[0.24em] text-rose-600">{t('fx.data.danger')}</p>
+          <h2 className="mt-3 text-xl font-black text-slate-950">{t('fx.data.deleteTitle')}</h2>
+          <p className="mt-2 text-sm leading-7 text-slate-600">{t('fx.data.deleteHint')}</p>
+          <label className="mt-5 block space-y-2">
+            <span className="text-sm font-semibold text-slate-800">{t('fx.data.password')}</span>
+            <input
+              type="password"
+              autoComplete="current-password"
+              required
+              value={deletePassword}
+              onChange={(event) => setDeletePassword(event.target.value)}
+              className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none focus:border-rose-300"
+            />
+          </label>
+          <button type="submit" disabled={busy} className="mt-5 inline-flex rounded-full bg-rose-600 px-6 py-3 text-sm font-bold text-white transition hover:bg-rose-700 disabled:opacity-60">
+            {busy ? t('fx.common.saving') : t('fx.data.deleteButton')}
+          </button>
+        </form>
+      </div>
+      {dataMessage ? (
+        <p role="status" className={`rounded-3xl border px-5 py-4 text-sm ${dataMessage.type === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
+          {dataMessage.text}
+        </p>
+      ) : null}
     </section>
   )
 }

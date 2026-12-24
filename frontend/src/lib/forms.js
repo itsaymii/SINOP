@@ -17,6 +17,18 @@ const TRANSLATED_ERRORS = [
   'category_type_mismatch',
   'duplicate_category',
   'duplicate_budget',
+  'receipt_invalid',
+  'receipt_too_large',
+  'wrong_password',
+  'admin_cannot_delete',
+  'paid_over_total',
+  'members_too_few',
+  'members_too_many',
+  'members_invalid',
+  'position_invalid',
+  'nothing_due',
+  'round_invalid',
+  'too_many_accounts',
 ]
 
 // Shows a known backend error in the chosen language, and any other error as the backend wrote it.
