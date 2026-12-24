@@ -886,6 +886,33 @@ class PaluwaganSerializer(PositiveAmountMixin, serializers.ModelSerializer):
         return paluwagan_status(group, timezone.localdate())
 
 
+# Categories for a new user who has none, in the words most Filipino households use.
+STARTER_CATEGORIES = [
+    ('Pagkain', 'expense', '#f97316'),
+    ('Grocery', 'expense', '#16a34a'),
+    ('Pamasahe', 'expense', '#0ea5e9'),
+    ('Bills at kuryente', 'expense', '#eab308'),
+    ('Load at internet', 'expense', '#8b5cf6'),
+    ('Upa', 'expense', '#64748b'),
+    ('Kalusugan', 'expense', '#e11d48'),
+    ('Padala sa pamilya', 'expense', '#14b8a6'),
+    ('Libangan', 'expense', '#ec4899'),
+    ('Iba pa', 'expense', '#94a3b8'),
+    ('Sahod', 'income', '#059669'),
+    ('Sideline', 'income', '#0891b2'),
+    ('Padala o regalo', 'income', '#a855f7'),
+]
+
+
+def add_starter_categories(user):
+    """Gives a new user a few categories, unless they or the admin already made some."""
+    if Category.objects.filter(Q(user=user) | Q(user__isnull=True)).exists():
+        return
+    Category.objects.bulk_create(
+        [Category(user=user, name=name, category_type=kind, color=color) for name, kind, color in STARTER_CATEGORIES]
+    )
+
+
 class OnboardingAccountSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=255)
     account_type = serializers.ChoiceField(choices=FinancialAccount.ACCOUNT_TYPE_CHOICES)
@@ -915,6 +942,7 @@ class OnboardingSerializer(serializers.Serializer):
     def save(self, user):
         data = self.validated_data
         settings = ensure_settings(user)
+        add_starter_categories(user)
         if not data.get('skip'):
             created = []
             for account in data.get('accounts', []):

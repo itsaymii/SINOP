@@ -977,9 +977,13 @@ class UxFeatureTests(APITestCase):
 		self.assertEqual(response.data['user']['settings']['pay_schedule'], 'semi_monthly')
 		self.assertEqual(FinancialAccount.objects.filter(user=other).count(), 2)
 		self.assertEqual(other.income_sources.get().amount, 30000)
+		self.assertTrue(Category.objects.filter(user=other, name='Pagkain', category_type='expense').exists())
+		self.assertTrue(Category.objects.filter(user=other, name='Sahod', category_type='income').exists())
 		skip = self.client.post('/api/onboarding/', {'skip': True}, format='json')
 		self.assertEqual(skip.status_code, status.HTTP_200_OK)
 		self.assertEqual(FinancialAccount.objects.filter(user=other).count(), 2)
+		# Running it again does not add the categories twice.
+		self.assertEqual(Category.objects.filter(user=other, name='Pagkain').count(), 1)
 
 	def test_delete_account_needs_password_and_removes_data(self):
 		wrong = self.client.post('/api/auth/delete-account/', {'password': 'nope'}, format='json')
